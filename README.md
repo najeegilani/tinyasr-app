@@ -8,7 +8,7 @@ An Android keyboard you talk to. Speak English or Urdu and the words appear in W
 
 Needs Android 8.0 or newer on a 64-bit ARM phone, and about 150 MB of free storage.
 
-1. On the phone, open the [latest release](../../releases/latest) and download `VoiceTyping.apk`.
+1. On the phone, download [VoiceTyping.apk](https://github.com/najeegilani/tinyasr-app/raw/download/VoiceTyping.apk) (68 MB, version 1.0).
 2. Open the file. Android asks once to allow installs from your browser or file manager; allow it. If Play Protect warns that it does not know the app, choose to install anyway.
 3. Open **Voice Typing** and follow its three steps: allow the microphone, turn the keyboard on, switch to it.
 
