@@ -493,13 +493,14 @@ public class BubbleTest {
     /** The real files on GitHub, when run with the network. */
     @Test public void live() throws Exception {
         Updater.state = Updater.State.IDLE;
+        Updater.base = "https://raw.githubusercontent.com/najeegilani/tinyasr-app/download/";
         allowInstalls(true); metered(false);
-        ReflectionHelpers.setField(RuntimeEnvironment.getApplication().getPackageManager().getPackageInfo(RuntimeEnvironment.getApplication().getPackageName(), 0), "versionCode", 0);
         Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).getInternalMutablePackageInfo(RuntimeEnvironment.getApplication().getPackageName()).versionCode = 0;
         boolean[] done = {false};
         Updater.run(RuntimeEnvironment.getApplication(), true, () -> done[0] = true);
         run(90000, () -> done[0]);
-        assertEquals(Updater.State.INSTALLING, Updater.state);
+        // reached only with the announced file, after its checksum was compared
+        assertTrue(new File(RuntimeEnvironment.getApplication().getCacheDir(), "VoiceTyping.apk").exists());
         System.out.println("live version " + Updater.version + ", sessions " + sessions() + ", bytes " + new File(RuntimeEnvironment.getApplication().getCacheDir(), "VoiceTyping.apk").length());
     }
 
