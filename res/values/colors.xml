@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="panel">#E4EAEC</color>
+    <color name="key">#FFFFFF</color>
+    <color name="key_down">#C6D0D4</color>
+    <color name="track">#D0D9DC</color>
+    <color name="text">#16252B</color>
+    <color name="text_dim">#4C5F67</color>
+    <color name="accent">#0B6B78</color>
+    <color name="live">#C2402F</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="launcher">#0B6B78</color>
+</resources>
