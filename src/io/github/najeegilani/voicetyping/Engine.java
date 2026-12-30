@@ -16,16 +16,19 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 
 /**
  * Microphone to text. One thread records, so no audio is lost while a model loads or a pass runs; one thread, pinned
- * to the fast cores, recognizes. Results arrive on the main thread, and none arrives after {@link #cancel}.
+ * to the fast cores, recognizes. Results arrive on the main thread, and none arrives after {@link Session#cancel}.
+ * A new dictation may start while the last words of the one before are still being recognized.
  */
 final class Engine {
     interface Listener {
         void onLevel(float level);
         /** committed: final words ("" if none); partial: the open words after them (null: unchanged). */
         void onText(String committed, String partial);
+        /** Recording ended; the last words follow. */
         void onProcessing();
         /** The session is over; error is null unless something went wrong. */
         void onDone(String error);
@@ -46,7 +49,7 @@ final class Engine {
     private volatile boolean destroyed;
 
     // main thread
-    private Session current;
+    private final ArrayList<Session> sessions = new ArrayList<>();
 
     // worker thread
     private long model;
@@ -67,33 +70,29 @@ final class Engine {
         });
     }
 
-    boolean active() { return current != null; }
-
     /** Starts recording. The caller holds RECORD_AUDIO. */
-    void start(Lang lang, Listener listener) {
-        cancel();
+    Session start(Lang lang, Listener listener) {
         Session s = new Session(lang, listener);
-        current = s;
+        sessions.add(s);
         worker.removeCallbacks(unload);
         new Thread(s.recorder, "microphone").start();
         worker.post(s.recognizer);
+        return s;
     }
 
-    /** Stops recording; what was said so far is still recognized, then onDone follows. */
-    void stop() {
-        if (current != null) {
-            current.recording = false;
-            current.listener.onProcessing();
-        }
-    }
-
-    /** Stops at once and drops what is not reported yet. */
-    void cancel() {
-        if (current != null) {
-            current.cancelled = true;
-            current.recording = false;
-            current = null;
-        }
+    /** Loads the model now, so that the first words show sooner. */
+    void warm(final Lang lang) {
+        worker.post(new Runnable() {
+            @Override public void run() {
+                try {
+                    loadModel(lang);
+                } catch (Exception e) {
+                    Log.w(TAG, "warm", e); // start() tries again and reports it
+                }
+                worker.removeCallbacks(unload);
+                worker.postDelayed(unload, UNLOAD_MS);
+            }
+        });
     }
 
     /** Unpacks the models ahead of the first use. done runs on the main thread with an error or null. */
@@ -119,23 +118,23 @@ final class Engine {
     interface Done { void onDone(String error); }
 
     void trimMemory() {
-        if (current == null) worker.post(unload);
+        if (sessions.isEmpty()) worker.post(unload);
     }
 
     void destroy() {
         destroyed = true;
-        cancel();
+        for (Session s : new ArrayList<>(sessions)) s.cancel();
         worker.post(unload);
         thread.quitSafely();
     }
 
     // ---- one dictation ----
 
-    private final class Session {
+    final class Session {
         final Lang lang;
         final Listener listener;
-        volatile boolean recording = true;
-        volatile boolean cancelled;
+        private volatile boolean recording = true;
+        private volatile boolean cancelled;
         /** Recorded and not recognized yet; guarded by itself. */
         final ArrayDeque<float[]> audio = new ArrayDeque<>();
         boolean ended; // no more audio follows; guarded by audio
@@ -146,7 +145,21 @@ final class Engine {
             this.listener = listener;
         }
 
-        final Runnable recorder = new Runnable() {
+        /** Stops recording; what was said so far is still recognized, then onDone follows. */
+        void stop() {
+            if (!recording || cancelled) return;
+            recording = false;
+            listener.onProcessing();
+        }
+
+        /** Stops at once and drops what is not reported yet. */
+        void cancel() {
+            cancelled = true;
+            recording = false;
+            sessions.remove(this);
+        }
+
+        private final Runnable recorder = new Runnable() {
             @Override public void run() {
                 AudioRecord mic = null;
                 try {
@@ -193,11 +206,12 @@ final class Engine {
             });
         }
 
-        final Runnable recognizer = new Runnable() {
+        private final Runnable recognizer = new Runnable() {
             @Override public void run() {
                 String error = null;
                 long session = 0;
                 try {
+                    if (cancelled) return;
                     loadModel(lang);
                     session = Native.begin(model, lang.code, prefs.lowCpu());
                     recognize(session);
@@ -218,7 +232,7 @@ final class Engine {
                 final String result = error;
                 post(new Runnable() {
                     @Override public void run() {
-                        current = null;
+                        sessions.remove(Session.this);
                         listener.onDone(result);
                     }
                 });
@@ -243,7 +257,7 @@ final class Engine {
                     report(r);
                 } else if (recording && heard - quietSince > SILENCE_MS) {
                     main.post(new Runnable() {
-                        @Override public void run() { if (current == Session.this) stop(); }
+                        @Override public void run() { stop(); }
                     });
                     quietSince = heard;
                 }
@@ -279,7 +293,7 @@ final class Engine {
 
         private void post(final Runnable r) {
             main.post(new Runnable() {
-                @Override public void run() { if (current == Session.this) r.run(); }
+                @Override public void run() { if (!cancelled) r.run(); }
             });
         }
     }

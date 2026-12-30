@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Windows: to see when a keyboard opens. Input method editor: to type into the focused field (Android 13 and later). -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowsChanged|typeWindowStateChanged|typeViewFocused"
+    android:accessibilityFeedbackType="feedbackGeneric" android:notificationTimeout="50"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagInputMethodEditor"
+    android:canRetrieveWindowContent="true" android:isAccessibilityTool="false"
+    android:description="@string/service_description" android:summary="@string/service_summary"
+    android:settingsActivity="io.github.najeegilani.voicetyping.MainActivity" />

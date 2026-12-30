@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- No INTERNET permission: speech cannot leave the phone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.najeegilani.voicetyping"
-    android:versionCode="1" android:versionName="1.0">
+    android:versionCode="2" android:versionName="2.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.microphone" />
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:theme="@style/App"
         android:allowBackup="false" android:supportsRtl="true" android:extractNativeLibs="true">
@@ -15,10 +14,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <service android:name=".VoiceKeyboard" android:label="@string/app_name" android:exported="true"
-            android:permission="android.permission.BIND_INPUT_METHOD">
-            <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
-            <meta-data android:name="android.view.im" android:resource="@xml/method" />
+        <service android:name=".BubbleService" android:label="@string/app_name" android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/bubble" />
         </service>
     </application>
 </manifest>

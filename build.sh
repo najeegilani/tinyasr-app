@@ -12,7 +12,7 @@ cp silero-vad-LICENSE.txt $B/assets/
 cp build/native/libvoice.so $B/root/lib/arm64-v8a/
 aapt package -f -m -J $B/gen -M AndroidManifest.xml -S res -A $B/assets -I "$ANDROID_JAR" -F $B/base.apk
 javac -nowarn --release 8 -classpath "$ANDROID_JAR" -encoding UTF-8 -d $B/classes $(find src $B/gen -name '*.java') 2>&1 | grep -v 'warning' || true
-[ -f $B/classes/io/github/najeegilani/voicetyping/VoiceKeyboard.class ]
+[ -f $B/classes/io/github/najeegilani/voicetyping/BubbleService.class ]
 dalvik-exchange --dex --min-sdk-version=26 --output=$B/root/classes.dex $B/classes
 (cd $B/root && zip -q -r -X ../base.apk classes.dex lib)
 zipalign -f -p 4 $B/base.apk $B/aligned.apk

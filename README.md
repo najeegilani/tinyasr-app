@@ -1,22 +1,31 @@
 # Voice Typing
 
-An Android keyboard you talk to. Speak English or Urdu and the words appear in WhatsApp, Notes or any other app. Recognition runs on the phone with [tinyasr](https://github.com/dkaraush/tinyasr): it works offline, and the app has no internet permission.
+Talk instead of typing, in any Android app. Keep your usual keyboard: when it opens in WhatsApp, Notes or any other app, a small bubble appears. Speak English or Urdu into it and the words go where you are typing. Recognition runs on the phone with [tinyasr](https://github.com/dkaraush/tinyasr): it works offline, and the app has no internet permission.
 
-<p><img src="docs/listening.png" width="270" alt="The keyboard while listening in English"> <img src="docs/urdu.png" width="270" alt="The keyboard set to Urdu"></p>
+<p><img src="docs/hold.png" width="380" alt="The bubble over the edge of a keyboard, listening in English"> <img src="docs/hands-free-urdu.png" width="380" alt="The bubble listening hands-free in Urdu"></p>
 
 ## Install
 
 Needs Android 8.0 or newer on a 64-bit ARM phone, and about 150 MB of free storage.
 
-1. On the phone, download [VoiceTyping.apk](https://github.com/najeegilani/tinyasr-app/raw/download/VoiceTyping.apk) (68 MB, version 1.0).
+1. On the phone, download [VoiceTyping.apk](https://github.com/najeegilani/tinyasr-app/raw/download/VoiceTyping.apk) (68 MB, version 2.0).
 2. Open the file. Android asks once to allow installs from your browser or file manager; allow it. If Play Protect warns that it does not know the app, choose to install anyway.
-3. Open **Voice Typing** and follow its three steps: allow the microphone, turn the keyboard on, switch to it.
+3. Open **Voice Typing** and follow its two steps: allow the microphone, and turn on Voice Typing in Accessibility.
+
+**If Android says the setting is restricted** (Android 13 and newer do this for apps that do not come from a store): close the message, open the phone's Settings, Apps, Voice Typing, tap the three dots at the top right, and choose **Allow restricted settings**. Then turn it on in Accessibility again.
 
 ## Use
 
-- Tap a text field in any app, tap the microphone and speak. Tap again to finish, or stop talking: it ends by itself after 12 seconds of silence.
-- Choose **English** or **اردو** at the top. One language is recognized at a time.
-- The keyboard button at the top right goes back to your usual keyboard. To return, use the keyboard icon in the navigation bar while typing.
+- **Hold** the microphone to talk, and let go to finish.
+- **Tap** it to talk hands-free, and tap again to finish. It also ends by itself after 12 seconds of silence.
+- **Tap EN or اردو** to change the language. One language is recognized at a time.
+- **Drag** the bubble to move it. It remembers the place.
+
+Words that are not final yet show above the bubble; each finished sentence is written into the text field. The bubble stays away from password fields.
+
+## Why it needs Accessibility
+
+Only an accessibility service can show a bubble over any app when a keyboard opens and type into that app. Voice Typing uses it to see whether a keyboard is open, which app the focused text field belongs to, whether it is a password field, and the text around the cursor. It stores and sends none of this.
 
 ## Accuracy
 
@@ -36,7 +45,7 @@ export ANDROID_JAR=$PWD/android-all-$V.jar KEYSTORE=my-key.p12 KEYPASS=my-passwo
 
 An update installs over the app only when it is signed with the same key, so releases must always use the original one. The key is not in this repository.
 
-`test/KeyboardTest.java` runs the keyboard under Robolectric with recordings as the microphone. Its paths are those of the machine it was written on.
+`test/BubbleTest.java` runs the bubble under Robolectric with recordings as the microphone. Its paths are those of the machine it was written on.
 
 ## Licenses of the parts
 

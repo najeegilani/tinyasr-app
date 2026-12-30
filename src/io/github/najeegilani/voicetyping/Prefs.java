@@ -11,8 +11,17 @@ final class Prefs {
     Lang lang() { return Lang.of(p.getString("lang", "en")); }
     void lang(Lang l) { p.edit().putString("lang", l.code).apply(); }
 
-    boolean autoStart() { return p.getBoolean("auto_start", false); }
-    void autoStart(boolean on) { p.edit().putBoolean("auto_start", on).apply(); }
+    boolean bubble() { return p.getBoolean("bubble", true); }
+    void bubble(boolean on) { p.edit().putBoolean("bubble", on).apply(); }
+
+    /** Where the bubble was dragged: from the left (0) to the right (1) edge, and its height over the keyboard in dp. */
+    float x() { return p.getFloat("x", 1); }
+    float gap() { return p.getFloat("gap", 84); } // clears the message box and send button of a chat
+    void place(float x, float gap) { p.edit().putFloat("x", x).putFloat("gap", gap).apply(); }
+
+    /** The caller keeps a reference to l. */
+    void listen(SharedPreferences.OnSharedPreferenceChangeListener l) { p.registerOnSharedPreferenceChangeListener(l); }
+    void unlisten(SharedPreferences.OnSharedPreferenceChangeListener l) { p.unregisterOnSharedPreferenceChangeListener(l); }
 
     /** Set once recognition was seen to run close to real time on this phone. */
     boolean lowCpu() { return p.getBoolean("low_cpu", false); }

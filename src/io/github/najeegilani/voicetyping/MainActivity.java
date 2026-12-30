@@ -1,19 +1,19 @@
 package io.github.najeegilani.voicetyping;
 
 import android.Manifest;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.InputMethodInfo;
-import android.view.inputmethod.InputMethodManager;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.EditText;
@@ -22,11 +22,12 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** Setup in three steps, a field to try it in, and the one setting. */
+/** Setup in two steps, a field to try it in, and the one setting. */
 public class MainActivity extends Activity {
-    private final Step[] steps = new Step[3];
+    private final Step[] steps = new Step[2];
     private Engine engine;
-    private TextView status;
+    private TextView status, why;
+    private LinearLayout restricted;
     private boolean asked;
 
     @Override protected void onCreate(Bundle saved) {
@@ -43,12 +44,25 @@ public class MainActivity extends Activity {
         steps[0] = new Step(page, R.string.step_mic, R.string.step_mic_button, new View.OnClickListener() {
             @Override public void onClick(View v) { askMic(); }
         });
-        steps[1] = new Step(page, R.string.step_enable, R.string.step_enable_button, new View.OnClickListener() {
-            @Override public void onClick(View v) { startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)); }
+        steps[1] = new Step(page, R.string.step_bubble, R.string.step_bubble_button, new View.OnClickListener() {
+            @Override public void onClick(View v) { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
         });
-        steps[2] = new Step(page, R.string.step_choose, R.string.step_choose_button, new View.OnClickListener() {
-            @Override public void onClick(View v) { getSystemService(InputMethodManager.class).showInputMethodPicker(); }
+        why = text(getString(R.string.why), 14, R.color.text_dim);
+        why.setPadding(dp(4), dp(8), dp(4), 0);
+        page.addView(why);
+        // Android 13 and later lock this setting for apps that do not come from a store
+        restricted = new LinearLayout(this);
+        restricted.setOrientation(LinearLayout.VERTICAL);
+        restricted.setPadding(dp(4), dp(10), dp(4), 0);
+        restricted.addView(text(getString(R.string.restricted), 14, R.color.text));
+        TextView info = text(getString(R.string.app_info), 15, R.color.accent);
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        info.setMinHeight(dp(48));
+        info.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openAppInfo(); }
         });
+        restricted.addView(info);
+        page.addView(restricted);
 
         EditText field = new EditText(this);
         field.setHint(R.string.try_here);
@@ -64,19 +78,23 @@ public class MainActivity extends Activity {
         f.topMargin = dp(12);
         page.addView(field, f);
 
+        TextView how = text(getText(R.string.how), 16, R.color.text);
+        how.setLineSpacing(dp(4), 1);
+        how.setPadding(dp(4), dp(16), dp(4), dp(4));
+        page.addView(how);
+
         final Prefs prefs = new Prefs(this);
-        Switch auto = new Switch(this);
-        auto.setText(R.string.auto_start);
-        auto.setTextSize(16);
-        auto.setTextColor(getColor(R.color.text));
-        auto.setChecked(prefs.autoStart());
-        auto.setMinHeight(dp(56));
-        auto.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(CompoundButton b, boolean on) { prefs.autoStart(on); }
+        Switch show = new Switch(this);
+        show.setText(R.string.show_bubble);
+        show.setTextSize(16);
+        show.setTextColor(getColor(R.color.text));
+        show.setChecked(prefs.bubble());
+        show.setMinHeight(dp(56));
+        show.setPadding(dp(4), 0, dp(4), 0);
+        show.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean on) { prefs.bubble(on); }
         });
-        LinearLayout.LayoutParams a = wide();
-        a.topMargin = dp(12);
-        page.addView(auto, a);
+        page.addView(show, wide());
 
         status = text(getString(R.string.preparing), 14, R.color.text_dim);
         page.addView(status);
@@ -105,27 +123,23 @@ public class MainActivity extends Activity {
         refresh();
     }
 
-    /** The keyboard picker is a dialog of the system: closing it gives the focus back without onResume. */
-    @Override public void onWindowFocusChanged(boolean has) {
-        super.onWindowFocusChanged(has);
-        if (has) refresh();
-    }
-
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
         refresh();
     }
 
     private void refresh() {
-        boolean enabled = false;
-        for (InputMethodInfo i : getSystemService(InputMethodManager.class).getEnabledInputMethodList())
-            enabled |= i.getPackageName().equals(getPackageName());
-        String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
-        ComponentName chosen = id == null ? null : ComponentName.unflattenFromString(id);
+        boolean on = false;
+        for (AccessibilityServiceInfo i : getSystemService(AccessibilityManager.class).getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK))
+            on |= i.getResolveInfo() != null && i.getResolveInfo().serviceInfo.packageName.equals(getPackageName());
         steps[0].done(micAllowed());
-        steps[1].done(enabled);
-        steps[2].done(chosen != null && chosen.getPackageName().equals(getPackageName()));
-        steps[2].button.setEnabled(enabled);
+        steps[1].done(on);
+        why.setVisibility(on ? View.GONE : View.VISIBLE);
+        restricted.setVisibility(on || Build.VERSION.SDK_INT < 33 ? View.GONE : View.VISIBLE);
+    }
+
+    private void openAppInfo() {
+        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
     }
 
     private boolean micAllowed() {
@@ -135,7 +149,7 @@ public class MainActivity extends Activity {
     private void askMic() {
         // after a second "no" Android stops asking: then only the app's settings page can allow it
         if (asked && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
-            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+            openAppInfo();
             return;
         }
         asked = true;
@@ -179,7 +193,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private TextView text(String s, float size, int color) {
+    private TextView text(CharSequence s, float size, int color) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(size);

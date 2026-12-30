@@ -1,0 +1,451 @@
+package io.github.najeegilani.voicetyping;
+
+import static org.junit.Assert.*;
+
+import android.Manifest;
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.InputMethod;
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.*;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.view.accessibility.*;
+import android.view.inputmethod.*;
+import android.widget.*;
+import java.io.*;
+import java.nio.*;
+import java.nio.file.*;
+import java.util.*;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+import org.robolectric.shadows.*;
+import org.robolectric.util.ReflectionHelpers;
+import org.robolectric.util.ReflectionHelpers.ClassParameter;
+
+/**
+ * The real service, bubble, engine and recognizer (built for this computer), with recordings as the microphone. The
+ * other app's field sits behind Android's own remote input connection, on a thread of its own.
+ */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, qualifiers = "w411dp-h891dp-xxhdpi", shadows = BubbleTest.Active.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+public class BubbleTest {
+    /** Whether the other app still has this field open; Android asks its input method manager, which a test has not. */
+    @Implements(className = "android.view.inputmethod.RemoteInputConnectionImpl", isInAndroidSdk = false)
+    public static class Active {
+        static boolean active = true;
+        @Implementation protected boolean isActive() { return active; }
+    }
+
+    static final String S = "/home/claude/work/speech/", OUT = "/home/claude/work/uitest/shots/";
+    static final int KEYBOARD = 1750, TEXT = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+    BubbleService service;
+    Field field;
+
+    /** Plays the recording in real time, then silence; every dictation starts it again. */
+    static void mic(String wav) throws Exception {
+        final short[] pcm;
+        if (wav == null) pcm = new short[0];
+        else {
+            byte[] w = Files.readAllBytes(Paths.get(S + wav));
+            pcm = new short[(w.length - 44) / 2];
+            ByteBuffer.wrap(w, 44, w.length - 44).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
+        }
+        final Map<Object, ShadowAudioRecord.AudioRecordSource> sources = Collections.synchronizedMap(new IdentityHashMap<>());
+        ShadowAudioRecord.setSourceProvider(r -> sources.computeIfAbsent(r, x -> new ShadowAudioRecord.AudioRecordSource() {
+            int at;
+            @Override public int readInShortArray(short[] out, int off, int n, boolean block) {
+                try { Thread.sleep(n / 16); } catch (InterruptedException e) { return 0; }
+                for (int i = 0; i < n; i++) out[off + i] = at < pcm.length ? pcm[at++] : 0;
+                return n;
+            }
+        }));
+    }
+
+    /** Another app's text field. */
+    static final class Field {
+        final Editable text = new SpannableStringBuilder();
+        final EditorInfo info = new EditorInfo();
+        final Object remote;
+
+        Field(Context c, String app, int type, String start) throws Exception {
+            info.packageName = app;
+            info.inputType = type;
+            text.append(start);
+            Selection.setSelection(text, start.length());
+            HandlerThread t = new HandlerThread("other app");
+            t.start();
+            InputConnection ic = new BaseInputConnection(new View(c), true) {
+                @Override public Editable getEditable() { return text; }
+            };
+            Object impl = ReflectionHelpers.callConstructor(Class.forName("android.view.inputmethod.RemoteInputConnectionImpl"),
+                    ClassParameter.from(Looper.class, t.getLooper()), ClassParameter.from(InputConnection.class, ic),
+                    ClassParameter.from(InputMethodManager.class, c.getSystemService(InputMethodManager.class)), ClassParameter.from(View.class, null));
+            Object binder = ReflectionHelpers.callInstanceMethod(impl, "asIRemoteAccessibilityInputConnection");
+            Class<?> group = Class.forName("com.android.internal.inputmethod.CancellationGroup");
+            remote = ReflectionHelpers.callConstructor(Class.forName("com.android.internal.inputmethod.RemoteAccessibilityInputConnection"),
+                    ClassParameter.from((Class) Class.forName("com.android.internal.inputmethod.IRemoteAccessibilityInputConnection"), binder),
+                    ClassParameter.from((Class) group, ReflectionHelpers.callConstructor(group)));
+        }
+
+        @Override public String toString() { return text.toString(); }
+    }
+
+    void focus(Field f) throws Exception {
+        field = f;
+        ReflectionHelpers.callInstanceMethod(InputMethod.class, service.getInputMethod(), "startInput",
+                ClassParameter.from((Class) Class.forName("com.android.internal.inputmethod.RemoteAccessibilityInputConnection"), f.remote),
+                ClassParameter.from(EditorInfo.class, f.info));
+    }
+
+    void start(String app, int type, String text) throws Exception {
+        service = Robolectric.buildService(BubbleService.class).create().get();
+        ReflectionHelpers.setField(AccessibilityService.class, service, "mInputMethod", new InputMethod(service));
+        service.onServiceConnected();
+        focus(new Field(service, app, type, text));
+    }
+
+    void keyboard(int top) throws Exception {
+        List<AccessibilityWindowInfo> l = new ArrayList<>();
+        AccessibilityWindowInfo app = AccessibilityWindowInfo.obtain();
+        Shadows.shadowOf(app).setType(AccessibilityWindowInfo.TYPE_APPLICATION);
+        Shadows.shadowOf(app).setBoundsInScreen(new Rect(0, 0, 1233, 2673));
+        l.add(app);
+        if (top >= 0) {
+            AccessibilityWindowInfo k = AccessibilityWindowInfo.obtain();
+            Shadows.shadowOf(k).setType(AccessibilityWindowInfo.TYPE_INPUT_METHOD);
+            Shadows.shadowOf(k).setBoundsInScreen(new Rect(0, top, 1233, 2673));
+            l.add(k);
+        }
+        ((ShadowAccessibilityService) org.robolectric.shadow.api.Shadow.extract(service)).setWindows(l);
+        service.onAccessibilityEvent(AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOWS_CHANGED));
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60));
+    }
+
+    @Before public void setUp() throws Exception {
+        new File(OUT).mkdirs();
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO);
+        mic("jfk.wav");
+        Active.active = true;
+    }
+
+    @After public void tearDown() { if (service != null) service.onDestroy(); }
+
+    List<View> overlays() {
+        return ((ShadowWindowManagerImpl) org.robolectric.shadow.api.Shadow.extract(service.getSystemService(WindowManager.class))).getViews();
+    }
+    Bubble bubble() { return ReflectionHelpers.getField(service, "bubble"); }
+    <T> T of(String name) { return ReflectionHelpers.getField(bubble(), name); }
+    boolean visible() { return overlays().contains((View) of("pill")); }
+    String caption() { return overlays().contains((View) of("caption")) ? ((TextView) of("caption")).getText().toString() : null; }
+    boolean recording() { return of("recording") != null; }
+    boolean idle() { return of("recording") == null && of("finishing") == null; }
+
+    float px, py;
+    void touch(int action, float x, float y) {
+        px = x; py = y;
+        long t = SystemClock.uptimeMillis();
+        MotionEvent e = MotionEvent.obtain(t, t, action, x, y, 0);
+        ((View) of("mic")).dispatchTouchEvent(e);
+    }
+    void press() { touch(MotionEvent.ACTION_DOWN, 1100, 1400); }
+    void release() { touch(MotionEvent.ACTION_UP, px, py); }
+    /** Lets the clock pass the point where a press becomes a hold. */
+    void hold() { Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(Bubble.HOLD_MS + 10)); }
+
+    interface Until { boolean ok(); }
+    void run(long max, Until u) throws Exception {
+        long t = System.currentTimeMillis();
+        while (!u.ok()) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            if (System.currentTimeMillis() - t > max) fail("timeout; field: " + field + " caption: " + caption());
+            Thread.sleep(5);
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+    void forMs(long ms) throws Exception {
+        long end = System.currentTimeMillis() + ms;
+        run(ms + 3000, () -> System.currentTimeMillis() >= end);
+    }
+
+    @Test public void appearsWithTheKeyboardOnly() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        keyboard(-1); assertFalse(visible());
+        keyboard(KEYBOARD); assertTrue(visible());
+        WindowManager.LayoutParams at = of("pillAt");
+        assertEquals(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, at.type);
+        assertTrue("over the keyboard and the message box", at.y + 52 * 3 <= KEYBOARD - 70 * 3 && at.x + 94 * 3 <= 1233);
+        keyboard(2600); assertFalse("a thin strip is no keyboard", visible());
+        keyboard(KEYBOARD); assertTrue(visible());
+        focus(new Field(service, "com.bank", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, ""));
+        keyboard(KEYBOARD); assertFalse("hidden for passwords", visible());
+        focus(new Field(service, "com.whatsapp", TEXT, ""));
+        keyboard(KEYBOARD); assertTrue(visible());
+        new Prefs(service).bubble(false);
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60));
+        assertFalse("switched off", visible());
+        new Prefs(service).bubble(true);
+    }
+
+    @Test public void holdToTalk() throws Exception {
+        start("com.whatsapp", TEXT, "Quote:");
+        keyboard(KEYBOARD);
+        press(); hold();
+        run(20000, () -> caption() != null && caption().contains("fellow Am"));
+        assertTrue(recording());
+        shot("hold_en");
+        run(40000, () -> field.toString().endsWith("do for you.") && caption().contains("Ask what you can do for your country."));
+        release();
+        assertFalse(recording());
+        run(20000, this::idle);
+        forMs(200);
+        assertEquals("Quote: And so my fellow Americans. Ask not what your country can do for you. Ask what you can do for your country.", field.toString());
+        assertNull(caption());
+        assertTrue(visible());
+    }
+
+    @Test public void handsFreeUrdu() throws Exception {
+        mic("prus/21100197/21100197_200.wav");
+        start("com.anthropic.claude", TEXT, "");
+        keyboard(KEYBOARD);
+        ((View) of("chip")).performClick();
+        assertEquals(Lang.UR, new Prefs(service).lang());
+        shot("idle_ur");
+        press(); release();
+        assertTrue("keeps listening after the tap", recording());
+        run(30000, () -> caption() != null && caption().contains("بدل") || field.toString().contains("بدل"));
+        assertTrue(recording());
+        press(); release();
+        assertFalse(recording());
+        run(20000, this::idle);
+        forMs(200);
+        assertEquals("سوئیوں کی جڑواں ٹھیس کا جھگڑا لفظوں کی جھڑپ میں بدل گیا۔", field.toString());
+    }
+
+    @Test public void urduCaption() throws Exception {
+        mic("prus/21100197/21100197_200.wav");
+        start("com.whatsapp", TEXT, "");
+        keyboard(KEYBOARD);
+        ((View) of("chip")).performClick();
+        press(); release();
+        run(30000, () -> caption() != null && caption().contains("جھگڑا"));
+        shot("free_ur");
+    }
+
+    @Test public void silenceEndsHandsFree() throws Exception {
+        mic(null);
+        start("com.whatsapp", TEXT, "a");
+        keyboard(KEYBOARD);
+        press(); release();
+        run(25000, this::idle);
+        assertEquals("a", field.toString());
+        assertNull(caption());
+    }
+
+    @Test public void draggingMovesAndRemembers() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        keyboard(KEYBOARD);
+        WindowManager.LayoutParams at = of("pillAt");
+        int x = at.x, y = at.y;
+        press();
+        touch(MotionEvent.ACTION_MOVE, px - 400, py - 300);
+        assertFalse("a drag does not listen", recording());
+        release();
+        assertEquals(x - 400, at.x);
+        assertEquals(y - 300, at.y);
+        assertTrue(idle());
+        keyboard(-1);
+        keyboard(KEYBOARD);
+        assertEquals(x - 400, at.x, 2);
+        assertEquals(y - 300, at.y, 2);
+        keyboard(KEYBOARD - 100); // a taller keyboard takes it along
+        assertEquals(y - 400, at.y, 2);
+        press();
+        touch(MotionEvent.ACTION_MOVE, px, py + 2000);
+        release();
+        assertTrue("never under the keyboard", at.y + 52 * 3 <= KEYBOARD - 100);
+        forMs(500);
+        assertEquals("", field.toString());
+    }
+
+    @Test public void movingWhileHoldingKeepsListening() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        keyboard(KEYBOARD);
+        press(); hold();
+        touch(MotionEvent.ACTION_MOVE, px - 60, py - 60);
+        assertTrue(recording());
+        run(20000, () -> caption().contains("fellow"));
+        release();
+        run(20000, this::idle);
+        forMs(200);
+        assertTrue(field.toString(), field.toString().startsWith("And so my fellow"));
+    }
+
+    @Test public void closingTheKeyboardWritesTheRest() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        keyboard(KEYBOARD);
+        press(); release();
+        run(20000, () -> caption().contains("fellow"));
+        keyboard(-1);
+        assertFalse(visible());
+        assertNull(caption());
+        assertFalse(recording());
+        run(20000, this::idle);
+        forMs(200);
+        assertTrue(field.toString(), field.toString().startsWith("And so my fellow"));
+    }
+
+    @Test public void neverWritesIntoAnotherApp() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        keyboard(KEYBOARD);
+        press(); release();
+        run(20000, () -> caption().contains("fellow"));
+        Field chat = field;
+        focus(new Field(service, "com.android.chrome", TEXT, ""));
+        press(); release();
+        run(20000, this::idle);
+        forMs(300);
+        assertEquals("", field.toString());
+        assertEquals("", chat.toString());
+        assertEquals(service.getString(R.string.no_field), caption());
+    }
+
+    @Test public void twoHoldsInARow() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        keyboard(KEYBOARD);
+        press(); hold();
+        run(20000, () -> caption().contains("fellow"));
+        release();
+        press(); hold(); // at once, while the first is finishing
+        run(20000, () -> field.toString().contains("fellow") && caption().contains("fellow"));
+        release();
+        run(20000, this::idle);
+        forMs(200);
+        assertTrue(field.toString(), field.toString().matches("And so my fellow.*And so my fellow.*"));
+    }
+
+    @Test public void switchingLanguageWhileHandsFree() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        keyboard(KEYBOARD);
+        press(); release();
+        run(20000, () -> caption().contains("fellow"));
+        ((View) of("chip")).performClick();
+        assertTrue(recording());
+        assertEquals("اردو", ((TextView) of("chip")).getText().toString());
+        run(20000, () -> field.toString().startsWith("And so my fellow"));
+        press(); release();
+        run(20000, this::idle);
+    }
+
+    /** Before Android 13, or in a field without an input connection: the text is set on the field itself. */
+    @Test public void olderAndroid() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+        EditText e = new EditText(a);
+        a.setContentView(e);
+        e.setText("Hi (old) end");
+        e.setSelection(4, 7);
+        Target t = new Target(service) {
+            @Override AccessibilityNodeInfo focused() {
+                AccessibilityNodeInfo n = e.createAccessibilityNodeInfo();
+                Shadows.shadowOf(n).setOnPerformActionListener((action, args) -> e.performAccessibilityAction(action, args));
+                return n;
+            }
+        };
+        Active.active = false;
+        assertTrue(t.write("one two."));
+        assertEquals("Hi (one two.) end", e.getText().toString());
+        assertEquals(12, e.getSelectionEnd());
+        e.setText("Hello.");
+        e.setSelection(6);
+        assertTrue(t.write("How are you?"));
+        assertEquals("Hello. How are you?", e.getText().toString());
+        e.setText("");
+        e.setHint("Message");
+        assertTrue(t.write("Hi"));
+        assertEquals("Hi", e.getText().toString());
+        ReflectionHelpers.setField(InputMethod.class, service.getInputMethod(), "mInputStarted", false);
+        assertTrue(t.write("there"));
+        assertEquals("Hi there", e.getText().toString());
+        assertFalse(t.password());
+    }
+
+    @Test public void microphoneTrouble() throws Exception {
+        ShadowAudioRecord.setSourceProvider(r -> new ShadowAudioRecord.AudioRecordSource() {
+            @Override public int readInShortArray(short[] out, int off, int n, boolean block) { return -3; }
+        });
+        start("com.whatsapp", TEXT, "x");
+        keyboard(KEYBOARD);
+        press(); release();
+        run(20000, this::idle);
+        assertEquals("x", field.toString());
+        assertEquals(service.getString(R.string.error_mic), caption());
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5));
+        assertNull(caption());
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.RECORD_AUDIO);
+        press(); release();
+        assertFalse(recording());
+        assertEquals(MainActivity.class.getName(), Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity().getComponent().getClassName());
+    }
+
+    @Test public void setupScreen() throws Exception { setup("setup"); }
+    @Test @Config(sdk = 34, qualifiers = "w411dp-h891dp-night-xxhdpi") public void night() throws Exception {
+        setup("setup_night");
+        start("com.whatsapp", TEXT, "");
+        keyboard(KEYBOARD);
+        press(); release();
+        run(20000, () -> caption().contains("fellow"));
+        shot("free_night");
+    }
+
+    void setup(String name) throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        long end = System.currentTimeMillis() + 20000;
+        TextView st = ReflectionHelpers.getField(a, "status");
+        while (!st.getText().toString().contains("ready")) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(st.getText().toString(), System.currentTimeMillis() < end);
+            Thread.sleep(20);
+        }
+        ViewGroup page = (ViewGroup) ((ViewGroup) ((ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
+        page.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), 0);
+        page.layout(0, 0, 1233, page.getMeasuredHeight());
+        Bitmap b = Bitmap.createBitmap(1233, page.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(a.getColor(R.color.panel));
+        page.draw(c);
+        save(b, name);
+    }
+
+    /** The overlays where they sit over the keyboard's edge; the keyboard itself is only marked. */
+    void shot(String name) throws Exception {
+        int from = 1150, to = 1900;
+        Bitmap b = Bitmap.createBitmap(1233, to - from, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(service.getColor(R.color.panel));
+        Paint p = new Paint();
+        p.setColor(service.getColor(R.color.key_down));
+        c.drawRect(0, KEYBOARD - from, 1233, to - from, p);
+        for (String w : new String[] {"pill", "caption"}) {
+            View v = of(w);
+            if (!overlays().contains(v)) continue;
+            WindowManager.LayoutParams at = of(w + "At");
+            v.measure(View.MeasureSpec.makeMeasureSpec(1233 - 48, View.MeasureSpec.AT_MOST), 0);
+            v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+            c.save();
+            c.translate(at.x, at.y - from);
+            v.draw(c);
+            c.restore();
+        }
+        save(b, name);
+    }
+
+    static void save(Bitmap b, String name) throws Exception {
+        try (OutputStream o = new FileOutputStream(OUT + name + ".png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+    }
+}
