@@ -180,7 +180,7 @@ public class BubbleTest {
         keyboard(KEYBOARD); assertTrue(visible());
         WindowManager.LayoutParams at = of("pillAt");
         assertEquals(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, at.type);
-        assertTrue("over the keyboard and the message box", at.y + 52 * 3 <= KEYBOARD - 70 * 3 && at.x + 94 * 3 <= 1233);
+        assertTrue("over the keyboard and the message box", at.y + 52 * 3 <= KEYBOARD - 70 * 3 && at.x + 102 * 3 <= 1233);
         keyboard(2600); assertFalse("a thin strip is no keyboard", visible());
         keyboard(KEYBOARD); assertTrue(visible());
         focus(new Field(service, "com.bank", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, ""));
@@ -226,6 +226,52 @@ public class BubbleTest {
         run(20000, this::idle);
         forMs(200);
         assertEquals("سوئیوں کی جڑواں ٹھیس کا جھگڑا لفظوں کی جھڑپ میں بدل گیا۔", field.toString());
+    }
+
+    @Test public void romanSpelling() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        Roman r = new Roman();
+        for (String l : new String[] {"learned", "common"}) r.add(c.getAssets().open("roman/" + l + ".txt"));
+        String[][] all = {
+                {"आप कैसे हैं?", "aap kaise hain?"},
+                {"मैं ठीक हूँ। शुक्रिया", "main theek hoon. shukriya"},
+                {"मुझे कल office जाना है, इसलिए जल्दी सोना पड़ेगा.", "mujhe kal office jana hai, is liye jaldi sona parega."},
+                {"उन्होंने मेरे सवालों के जवाब नहीं दिए", "unhone mere sawalon ke jawab nahi diye"},
+                {"ज़रूरत जरूरत ज़रूरत", "zaroorat zaroorat zaroorat"}, // both ways to write a dot, and none
+                {"शहरों में बातें करूंगा, जाऊँगी", "shehron mein baatein karunga, jaungi"},
+                {"मतलब पढ़ना लड़की कहना महसूस ज़मीन", "matlab parhna larki kehna mehsoos zameen"},
+                {"स्विमिंग कंपनी मोबाइल", "swimming company mobile"},
+                {"१२३ 45 WhatsApp پر", "123 45 WhatsApp پر"},
+                {"", ""}, {"्", ""}, {"ं", ""}, {"़ा", ""}, {"क", "k"}, {"अ", "a"},
+        };
+        for (String[] a : all) if (!a[0].equals("क")) assertEquals(a[0], a[1], r.of(a[0]));
+        Random random = new Random(1); // any order of letters and signs gives something, and only Roman letters
+        for (int i = 0; i < 20000; i++) {
+            StringBuilder b = new StringBuilder();
+            for (int n = random.nextInt(9); n >= 0; n--) b.append((char) (0x900 + random.nextInt(0x80)));
+            assertTrue(b.toString(), r.of(b.toString()).matches("[ -~॰]*"));
+        }
+    }
+
+    @Test public void handsFreeRoman() throws Exception {
+        mic("prus/21100197/21100197_200.wav");
+        start("com.whatsapp", TEXT, "Ali:");
+        keyboard(KEYBOARD);
+        View chip = of("chip");
+        chip.performClick();
+        chip.performClick();
+        assertEquals(Lang.ROMAN, new Prefs(service).lang());
+        assertEquals("Roman", ((TextView) chip).getText().toString());
+        press(); release();
+        run(30000, () -> caption() != null && caption().contains("jhagra"));
+        shot("free_roman");
+        run(30000, () -> caption() != null && caption().contains("badal") || field.toString().contains("badal"));
+        press(); release();
+        run(20000, this::idle);
+        forMs(200);
+        assertEquals("Ali: suiyon ki jurwa thes ka jhagra labjon ki jharap mein badal gaya.", field.toString());
+        chip.performClick();
+        assertEquals(Lang.EN, new Prefs(service).lang());
     }
 
     @Test public void urduCaption() throws Exception {

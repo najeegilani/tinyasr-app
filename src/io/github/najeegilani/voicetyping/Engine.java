@@ -53,7 +53,8 @@ final class Engine {
 
     // worker thread
     private long model;
-    private Lang modelLang;
+    private String modelFile;
+    private Roman roman;
     private int threads = 1;
     private final Runnable unload = new Runnable() {
         @Override public void run() { unloadModel(); }
@@ -269,10 +270,13 @@ final class Engine {
 
         private void report(final Transcript r) {
             if (r.committed.isEmpty() && r.partial == null) return;
+            final String committed = letters(r.committed), partial = letters(r.partial);
             post(new Runnable() {
-                @Override public void run() { listener.onText(r.committed, r.partial); }
+                @Override public void run() { listener.onText(committed, partial); }
             });
         }
+
+        private String letters(String text) { return text == null || lang != Lang.ROMAN ? text : roman.of(text); }
 
         /** All audio waiting, at least one chunk; null at the end. */
         private float[] next() throws InterruptedException {
@@ -304,17 +308,22 @@ final class Engine {
     private static final String VAD = "silero_vad.onnx";
 
     private void loadModel(Lang lang) throws IOException {
-        if (model != 0 && modelLang == lang) return;
+        if (lang == Lang.ROMAN && roman == null) {
+            Roman r = new Roman();
+            for (String list : new String[] {"learned", "common"}) r.add(context.getAssets().open("roman/" + list + ".txt"));
+            roman = r;
+        }
+        if (model != 0 && lang.model.equals(modelFile)) return;
         unloadModel();
         File asr = unpack(lang.model);
         model = Native.load(asr.getPath(), unpack(VAD).getPath(), threads);
-        modelLang = lang;
+        modelFile = lang.model;
     }
 
     private void unloadModel() {
         if (model != 0) Native.free(model);
         model = 0;
-        modelLang = null;
+        modelFile = null;
     }
 
     /** Copies a model out of the APK once; a finished copy has its final name. */

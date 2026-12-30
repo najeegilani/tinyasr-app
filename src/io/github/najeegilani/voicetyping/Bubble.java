@@ -13,6 +13,7 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -88,7 +89,8 @@ final class Bubble implements View.OnTouchListener {
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setBackgroundResource(R.drawable.pill);
         chip = new TextView(c);
-        chip.setTextSize(13);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        chip.setMaxLines(1);
         chip.setGravity(Gravity.CENTER);
         chip.setIncludeFontPadding(false);
         chip.setTextColor(c.getColor(R.color.text));
@@ -99,7 +101,7 @@ final class Bubble implements View.OnTouchListener {
                 switchLang();
             }
         });
-        pill.addView(chip, new LinearLayout.LayoutParams(dp(42), dp(52)));
+        pill.addView(chip, new LinearLayout.LayoutParams(dp(50), dp(52)));
         mic = new MicButton(c);
         mic.setOnTouchListener(this);
         mic.setOnClickListener(new View.OnClickListener() { // accessibility services click without a touch
@@ -170,7 +172,7 @@ final class Bubble implements View.OnTouchListener {
         return p;
     }
 
-    private int width() { return dp(94); }
+    private int width() { return dp(102); }
     private int height() { return dp(52); }
 
     private void place() {
@@ -298,7 +300,7 @@ final class Bubble implements View.OnTouchListener {
         if (down) return;
         boolean free = recording != null;
         if (free) recording.session.stop();
-        prefs.lang(prefs.lang().other());
+        prefs.lang(prefs.lang().next());
         label();
         if (free) {
             begin();
@@ -311,7 +313,7 @@ final class Bubble implements View.OnTouchListener {
 
     private void label() {
         chip.setText(prefs.lang().label);
-        chip.setContentDescription(service.getString(prefs.lang() == Lang.EN ? R.string.lang_en : R.string.lang_ur));
+        chip.setContentDescription(service.getString(prefs.lang().says));
     }
 
     private boolean micAllowed() {

@@ -9,7 +9,7 @@ final class Prefs {
     Prefs(Context c) { p = c.getSharedPreferences("voice", Context.MODE_PRIVATE); }
 
     Lang lang() { return Lang.of(p.getString("lang", "en")); }
-    void lang(Lang l) { p.edit().putString("lang", l.code).apply(); }
+    void lang(Lang l) { p.edit().putString("lang", l.id).apply(); }
 
     boolean bubble() { return p.getBoolean("bubble", true); }
     void bubble(boolean on) { p.edit().putBoolean("bubble", on).apply(); }

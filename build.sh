@@ -5,10 +5,11 @@ set -euo pipefail
 cd "$(dirname "$0")"; export JAVA_TOOL_OPTIONS= _JAVA_OPTIONS=
 : "${ANDROID_JAR:?}" "${KEYSTORE:?}" "${KEYPASS:?}"; TINYASR=${TINYASR:-$PWD/../tinyasr}
 ./build-native.sh
-B=build/apk; rm -rf $B; mkdir -p $B/{gen,classes,assets/models,root/lib/arm64-v8a}
+B=build/apk; rm -rf $B; mkdir -p $B/{gen,classes,assets/models,assets/roman,root/lib/arm64-v8a}
 for m in en-ru-uk.tzf hi-mr-ur.tzf silero_vad.onnx; do gunzip -c "$TINYASR/models/$m.gz" > $B/assets/models/$m; done
 cp "$TINYASR/LICENSE" $B/assets/tinyasr-LICENSE.txt
 cp silero-vad-LICENSE.txt $B/assets/
+cp roman/*.txt $B/assets/roman/
 cp build/native/libvoice.so $B/root/lib/arm64-v8a/
 aapt package -f -m -J $B/gen -M AndroidManifest.xml -S res -A $B/assets -I "$ANDROID_JAR" -F $B/base.apk
 javac -nowarn --release 8 -classpath "$ANDROID_JAR" -encoding UTF-8 -d $B/classes $(find src $B/gen -name '*.java')

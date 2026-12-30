@@ -8,7 +8,7 @@ Talk instead of typing, in any Android app. Keep your usual keyboard: when it op
 
 Needs Android 8.0 or newer on a 64-bit ARM phone, and about 150 MB of free storage.
 
-1. On the phone, download [VoiceTyping.apk](https://github.com/najeegilani/tinyasr-app/raw/download/VoiceTyping.apk) (68 MB, version 2.1).
+1. On the phone, download [VoiceTyping.apk](https://github.com/najeegilani/tinyasr-app/raw/download/VoiceTyping.apk) (68 MB, version 2.2).
 2. Open the file. Android asks once to allow installs from your browser or file manager; allow it. If Play Protect warns that it does not know the app, choose to install anyway.
 3. Open **Voice Typing** and follow its three steps: allow the microphone, turn on Voice Typing in Accessibility, and let it install its own updates.
 
@@ -18,7 +18,7 @@ Needs Android 8.0 or newer on a 64-bit ARM phone, and about 150 MB of free stora
 
 - **Hold** the microphone to talk, and let go to finish.
 - **Tap** it to talk hands-free, and tap again to finish. It also ends by itself after 12 seconds of silence.
-- **Tap EN or اردو** to change the language. One language is recognized at a time.
+- **Tap EN** to change what it writes: English, اردو, or **Roman**, which is spoken Urdu or Hindi in Roman letters, the way people text ("aap kaise hain"). One language is recognized at a time.
 - **Drag** the bubble to move it. It remembers the place.
 
 Words that are not final yet show above the bubble; each finished sentence is written into the text field. The bubble stays away from password fields.
@@ -36,6 +36,8 @@ This check is the only thing the app uses the internet for. Android accepts an u
 ## Accuracy
 
 tinyasr publishes a word error rate of 7.8% for English and 13.1% for Urdu on the FLEURS benchmark. Names and rare words are where it slips most.
+
+tinyasr has no Roman output, so the app makes it: it takes the Hindi output, which hears Urdu too and spells out the short vowels, and turns that into Roman letters. Everyday words come from `roman/common.txt`, English words and others with a customary spelling from `roman/learned.txt`, the rest from their sounds. Roman Urdu has no fixed spelling; to change how a word is written, edit `roman/common.txt`.
 
 ## Build
 
@@ -57,4 +59,4 @@ To release: raise `versionCode` and `versionName` in `AndroidManifest.xml`, buil
 
 ## Licenses of the parts
 
-tinyasr and its models: Apache License 2.0. Silero VAD: MIT License.
+tinyasr and its models: Apache License 2.0. Silero VAD: MIT License. `roman/learned.txt` is derived from the [Dakshina dataset](https://github.com/google-research-datasets/dakshina) and is under CC BY-SA 4.0, like it.
