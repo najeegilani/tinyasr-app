@@ -11,10 +11,13 @@ cp "$TINYASR/LICENSE" $B/assets/tinyasr-LICENSE.txt
 cp silero-vad-LICENSE.txt $B/assets/
 cp build/native/libvoice.so $B/root/lib/arm64-v8a/
 aapt package -f -m -J $B/gen -M AndroidManifest.xml -S res -A $B/assets -I "$ANDROID_JAR" -F $B/base.apk
-javac -nowarn --release 8 -classpath "$ANDROID_JAR" -encoding UTF-8 -d $B/classes $(find src $B/gen -name '*.java') 2>&1 | grep -v 'warning' || true
+javac -nowarn --release 8 -classpath "$ANDROID_JAR" -encoding UTF-8 -d $B/classes $(find src $B/gen -name '*.java')
 [ -f $B/classes/io/github/najeegilani/voicetyping/BubbleService.class ]
 dalvik-exchange --dex --min-sdk-version=26 --output=$B/root/classes.dex $B/classes
 (cd $B/root && zip -q -r -X ../base.apk classes.dex lib)
 zipalign -f -p 4 $B/base.apk $B/aligned.apk
 KEYPASS="$KEYPASS" apksigner sign --ks "$KEYSTORE" --ks-pass env:KEYPASS --min-sdk-version 26 --out build/VoiceTyping.apk $B/aligned.apk
 apksigner verify --min-sdk-version 26 --print-certs build/VoiceTyping.apk | head -3; ls -la build/VoiceTyping.apk
+# what the app's updater reads, next to the APK on the "download" branch
+V=$(aapt dump badging build/VoiceTyping.apk | sed -n "s/^package:.*versionCode='\([0-9]*\)' versionName='\([^']*\)'.*/\1 \2/p")
+printf '{"versionCode": %s, "versionName": "%s", "size": %s, "sha256": "%s"}\n' ${V% *} "${V#* }" "$(stat -c %s build/VoiceTyping.apk)" "$(sha256sum build/VoiceTyping.apk | cut -d' ' -f1)" | tee build/update.json

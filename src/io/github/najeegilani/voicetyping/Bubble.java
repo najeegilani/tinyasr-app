@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -48,6 +49,7 @@ final class Bubble implements View.OnTouchListener {
     /** The dictation being recorded, then the one whose last words are on their way. */
     private Dictation recording, finishing;
     private AudioFocusRequest focus;
+    private boolean pausedMusic;
 
     // the current press
     private float downX, downY;
@@ -408,13 +410,26 @@ final class Bubble implements View.OnTouchListener {
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .build();
-        service.getSystemService(AudioManager.class).requestAudioFocus(focus);
+        AudioManager audio = service.getSystemService(AudioManager.class);
+        // from Android 15 only the app on screen gets the audio focus; the pause key works for everyone
+        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED && audio.isMusicActive()) {
+            pausedMusic = true;
+            mediaKey(audio, KeyEvent.KEYCODE_MEDIA_PAUSE);
+        }
     }
 
     private void releaseFocus() {
         if (focus == null) return;
-        service.getSystemService(AudioManager.class).abandonAudioFocusRequest(focus);
+        AudioManager audio = service.getSystemService(AudioManager.class);
+        audio.abandonAudioFocusRequest(focus);
         focus = null;
+        if (pausedMusic) mediaKey(audio, KeyEvent.KEYCODE_MEDIA_PLAY);
+        pausedMusic = false;
+    }
+
+    private static void mediaKey(AudioManager audio, int code) {
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
     }
 
     private int dp(float v) { return Math.round(v * service.getResources().getDisplayMetrics().density); }

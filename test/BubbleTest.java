@@ -132,6 +132,7 @@ public class BubbleTest {
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO);
         mic("jfk.wav");
         Active.active = true;
+        Updater.base = "http://127.0.0.1:1/";
     }
 
     @After public void tearDown() { if (service != null) service.onDestroy(); }
@@ -391,6 +392,115 @@ public class BubbleTest {
         press(); release();
         assertFalse(recording());
         assertEquals(MainActivity.class.getName(), Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity().getComponent().getClassName());
+    }
+
+    /** Serves what the "download" branch would, and counts what is asked for. */
+    com.sun.net.httpserver.HttpServer server;
+    final List<String> asked = Collections.synchronizedList(new ArrayList<>());
+    void github(int code, byte[] apk, String sha) throws Exception {
+        asked.clear();
+        server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        byte[] json = ("{\"versionCode\": " + code + ", \"versionName\": \"9.9\", \"size\": " + apk.length + ", \"sha256\": \"" + sha + "\"}").getBytes("UTF-8");
+        server.createContext("/", x -> {
+            asked.add(x.getRequestURI().getPath());
+            byte[] b = x.getRequestURI().getPath().endsWith("json") ? json : apk;
+            x.sendResponseHeaders(200, b.length);
+            x.getResponseBody().write(b);
+            x.close();
+        });
+        server.start();
+        Updater.base = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
+        Updater.state = Updater.State.IDLE;
+        Updater.screenOpen = Updater.bubbleOpen = false;
+        ReflectionHelpers.setStaticField(Updater.class, "deferred", false);
+    }
+    static String sha(byte[] b) throws Exception { return String.format("%064x", new java.math.BigInteger(1, java.security.MessageDigest.getInstance("SHA-256").digest(b))); }
+    void look(boolean byHand) throws Exception {
+        boolean[] done = {false};
+        Updater.run(RuntimeEnvironment.getApplication(), byHand, () -> done[0] = true);
+        run(10000, () -> done[0]);
+    }
+    void allowInstalls(boolean on) { Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).setCanRequestPackageInstalls(on); }
+    void metered(boolean on) { Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager.class)).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(android.net.NetworkInfo.DetailedState.CONNECTED, on ? 0 : 1, 0, true, true)); }
+    int sessions() { return RuntimeEnvironment.getApplication().getPackageManager().getPackageInstaller().getMySessions().size(); }
+
+    @Test public void updates() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        byte[] apk = new byte[300000];
+        new Random(1).nextBytes(apk);
+        allowInstalls(true); metered(false);
+        github((int) Updater.installed(c), apk, sha(apk));
+        look(false);
+        assertEquals(Updater.State.CURRENT, Updater.state);
+        assertEquals(Arrays.asList("/update.json"), asked);
+
+        github(99, apk, sha(apk));
+        metered(true); look(false);
+        assertEquals("mobile data: only says so", Updater.State.AVAILABLE, Updater.state);
+        assertEquals(1, asked.size());
+        metered(false); Updater.bubbleOpen = true; look(false);
+        assertEquals("not while the bubble is open", Updater.State.AVAILABLE, Updater.state);
+        assertEquals(0, sessions());
+        assertEquals("9.9", Updater.version);
+        Updater.bubbleOpen = false;
+        Updater.closed(c);
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11));
+        run(10000, () -> Updater.state == Updater.State.INSTALLING);
+        run(10000, () -> sessions() == 1);
+        assertEquals("downloaded once", 1, Collections.frequency(asked, "/VoiceTyping.apk"));
+        android.content.pm.PackageInstaller.SessionInfo s = c.getPackageManager().getPackageInstaller().getMySessions().get(0);
+        assertEquals(c.getPackageName(), s.getAppPackageName());
+    }
+
+    @Test public void badOrForbiddenUpdates() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        byte[] apk = new byte[5000];
+        allowInstalls(true); metered(false);
+        github(99, apk, sha(new byte[1]));
+        look(true);
+        assertEquals("another file than announced", Updater.State.FAILED, Updater.state);
+        assertEquals(0, sessions());
+        assertFalse(new File(c.getCacheDir(), "VoiceTyping.apk").exists());
+        github(99, apk, sha(apk));
+        allowInstalls(false); look(true);
+        assertEquals(Updater.State.AVAILABLE, Updater.state);
+        assertEquals(0, sessions());
+        server.stop(0);
+        look(true);
+        assertEquals(Updater.State.FAILED, Updater.state);
+    }
+
+    @Test public void updateJobAndQuestions() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        github((int) Updater.installed(c), new byte[1], "");
+        Updater.schedule(c);
+        android.app.job.JobInfo j = c.getSystemService(android.app.job.JobScheduler.class).getPendingJob(1);
+        assertTrue(j.isPeriodic() && j.isPersisted());
+        assertEquals(3600000, j.getIntervalMillis());
+        new Prefs(c).autoUpdate(false);
+        Updater.schedule(c);
+        assertNull(c.getSystemService(android.app.job.JobScheduler.class).getPendingJob(1));
+        android.content.Intent ask = new android.content.Intent("confirm"), i = new android.content.Intent(UpdateReceiver.STATUS)
+                .putExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION).putExtra(android.content.Intent.EXTRA_INTENT, ask);
+        new UpdateReceiver().onReceive(c, i);
+        assertNull("no dialog out of the blue", Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity());
+        assertEquals(1, Shadows.shadowOf(c.getSystemService(android.app.NotificationManager.class)).size());
+        Updater.screenOpen = true;
+        new UpdateReceiver().onReceive(c, i);
+        assertEquals("confirm", Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity().getAction());
+    }
+
+    /** The real files on GitHub, when run with the network. */
+    @Test public void live() throws Exception {
+        Updater.state = Updater.State.IDLE;
+        allowInstalls(true); metered(false);
+        ReflectionHelpers.setField(RuntimeEnvironment.getApplication().getPackageManager().getPackageInfo(RuntimeEnvironment.getApplication().getPackageName(), 0), "versionCode", 0);
+        Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).getInternalMutablePackageInfo(RuntimeEnvironment.getApplication().getPackageName()).versionCode = 0;
+        boolean[] done = {false};
+        Updater.run(RuntimeEnvironment.getApplication(), true, () -> done[0] = true);
+        run(90000, () -> done[0]);
+        assertEquals(Updater.State.INSTALLING, Updater.state);
+        System.out.println("live version " + Updater.version + ", sessions " + sessions() + ", bytes " + new File(RuntimeEnvironment.getApplication().getCacheDir(), "VoiceTyping.apk").length());
     }
 
     @Test public void setupScreen() throws Exception { setup("setup"); }

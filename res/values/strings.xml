@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Voice Typing</string>
-    <string name="intro">Keep your usual keyboard. When it opens, a small bubble appears: talk into it in English or Urdu, and the words go into WhatsApp, Notes or any other app. It works offline and your voice stays on this phone.</string>
+    <string name="intro">Keep your usual keyboard. When it opens, a small bubble appears: talk into it in English or Urdu, and the words go into WhatsApp, Notes or any other app. Your voice is recognized on this phone and never leaves it.</string>
     <string name="step_mic">1. Allow the microphone</string>
     <string name="step_mic_button">Allow</string>
     <string name="step_bubble">2. Turn on Voice Typing in Accessibility</string>
@@ -9,6 +9,20 @@
     <string name="why">Android needs this to show the bubble over other apps and to type for you. Voice Typing uses it to see when a keyboard is open and to write in the field you are typing in. It does not collect or send anything.</string>
     <string name="restricted">Does Android say the setting is restricted? Close that message, open App info below, tap the three dots at the top right, and choose “Allow restricted settings”. Then turn on step 2 again.</string>
     <string name="app_info">Open App info</string>
+    <string name="step_updates">3. Let Voice Typing install its own updates</string>
+    <string name="updates">Updates</string>
+    <string name="auto_update">Update automatically</string>
+    <string name="version">Version %1$s</string>
+    <string name="check_now">Check now</string>
+    <string name="update_now">Update now</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_downloading">Downloading version %1$s: %2$d%%</string>
+    <string name="update_installing">Installing version %1$s…</string>
+    <string name="update_current">This is the newest version.</string>
+    <string name="update_available">Version %1$s is available.</string>
+    <string name="update_failed">The update did not work. Check the connection and try again.</string>
+    <string name="update_ready">Voice Typing has an update</string>
+    <string name="update_ready_text">Tap to install it.</string>
     <string name="done">Done</string>
     <string name="try_here">Tap here to try it</string>
     <string name="how"><b>Hold</b> the microphone to talk, and let go to finish.\n<b>Tap</b> it to talk hands-free, and tap again to finish.\n<b>Tap EN or اردو</b> to change the language.\n<b>Drag</b> the bubble to move it.</string>

@@ -28,6 +28,7 @@ public class BubbleService extends AccessibilityService implements SharedPrefere
         target = new Target(this);
         bubble = new Bubble(this, prefs, engine, target);
         prefs.listen(this);
+        Updater.schedule(this);
         check();
     }
 
@@ -38,6 +39,7 @@ public class BubbleService extends AccessibilityService implements SharedPrefere
             bubble.destroy();
             engine.destroy();
             bubble = null;
+            Updater.bubbleOpen = false;
         }
         super.onDestroy();
     }
@@ -72,6 +74,9 @@ public class BubbleService extends AccessibilityService implements SharedPrefere
         int top = prefs.bubble() ? keyboardTop() : -1;
         if (top >= 0 && !target.password()) bubble.show(top);
         else bubble.hide();
+        boolean was = Updater.bubbleOpen;
+        Updater.bubbleOpen = top >= 0;
+        if (was && top < 0) Updater.closed(this);
     }
 
     /** The y of the keyboard's upper edge on the screen, or -1 when none is open. */

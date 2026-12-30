@@ -13,6 +13,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.CompoundButton;
@@ -22,11 +23,12 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** Setup in two steps, a field to try it in, and the one setting. */
+/** Setup in three steps, a field to try it in, the settings, and the state of updates. */
 public class MainActivity extends Activity {
-    private final Step[] steps = new Step[2];
+    private final Step[] steps = new Step[3];
     private Engine engine;
-    private TextView status, why;
+    private TextView status, why, update;
+    private Button updateNow;
     private LinearLayout restricted;
     private boolean asked;
 
@@ -63,6 +65,11 @@ public class MainActivity extends Activity {
         });
         restricted.addView(info);
         page.addView(restricted);
+        steps[2] = new Step(page, R.string.step_updates, R.string.step_mic_button, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", getPackageName(), null)));
+            }
+        });
 
         EditText field = new EditText(this);
         field.setHint(R.string.try_here);
@@ -84,17 +91,29 @@ public class MainActivity extends Activity {
         page.addView(how);
 
         final Prefs prefs = new Prefs(this);
-        Switch show = new Switch(this);
-        show.setText(R.string.show_bubble);
-        show.setTextSize(16);
-        show.setTextColor(getColor(R.color.text));
-        show.setChecked(prefs.bubble());
-        show.setMinHeight(dp(56));
-        show.setPadding(dp(4), 0, dp(4), 0);
-        show.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+        page.addView(toggle(R.string.show_bubble, prefs.bubble(), new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton b, boolean on) { prefs.bubble(on); }
+        }), wide());
+        page.addView(toggle(R.string.auto_update, prefs.autoUpdate(), new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean on) {
+                prefs.autoUpdate(on);
+                Updater.schedule(MainActivity.this);
+            }
+        }), wide());
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(4), 0, dp(12));
+        row.addView(update = text("", 14, R.color.text_dim), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        updateNow = button(R.string.check_now, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (Updater.state == Updater.State.AVAILABLE && !getPackageManager().canRequestPackageInstalls()) steps[2].button.performClick();
+                else Updater.run(MainActivity.this, true, null);
+            }
         });
-        page.addView(show, wide());
+        LinearLayout.LayoutParams u = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+        u.leftMargin = dp(12);
+        row.addView(updateNow, u);
+        page.addView(row, wide());
 
         status = text(getString(R.string.preparing), 14, R.color.text_dim);
         page.addView(status);
@@ -103,6 +122,13 @@ public class MainActivity extends Activity {
         page.addView(about);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
+        scroll.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() { // from Android 15 the page reaches under the bars
+            @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets w) {
+                v.setPadding(w.getSystemWindowInsetLeft(), w.getSystemWindowInsetTop(), w.getSystemWindowInsetRight(), w.getSystemWindowInsetBottom());
+                return w.consumeSystemWindowInsets();
+            }
+        });
         scroll.setFillViewport(true);
         scroll.addView(page);
         setContentView(scroll);
@@ -120,7 +146,44 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        Updater.screenOpen = true;
+        Updater.observer = new Runnable() {
+            @Override public void run() { showUpdate(); }
+        };
         refresh();
+        showUpdate();
+        Updater.schedule(this);
+        if (new Prefs(this).autoUpdate()) Updater.run(this, false, null);
+    }
+
+    @Override protected void onPause() {
+        Updater.screenOpen = false;
+        Updater.observer = null;
+        Updater.closed(this);
+        super.onPause();
+    }
+
+    private void showUpdate() {
+        String is;
+        try {
+            is = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+        String more;
+        boolean busy = false;
+        switch (Updater.state) {
+            case CHECKING: more = getString(R.string.update_checking); busy = true; break;
+            case DOWNLOADING: more = getString(R.string.update_downloading, Updater.version, Updater.percent); busy = true; break;
+            case INSTALLING: more = getString(R.string.update_installing, Updater.version); busy = true; break;
+            case CURRENT: more = getString(R.string.update_current); break;
+            case AVAILABLE: more = getString(R.string.update_available, Updater.version); break;
+            case FAILED: more = getString(R.string.update_failed); break;
+            default: more = "";
+        }
+        update.setText(getString(R.string.version, is) + (more.isEmpty() ? "" : "\n" + more));
+        updateNow.setText(Updater.state == Updater.State.AVAILABLE ? R.string.update_now : R.string.check_now);
+        updateNow.setVisibility(busy ? View.GONE : View.VISIBLE);
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
@@ -134,6 +197,7 @@ public class MainActivity extends Activity {
             on |= i.getResolveInfo() != null && i.getResolveInfo().serviceInfo.packageName.equals(getPackageName());
         steps[0].done(micAllowed());
         steps[1].done(on);
+        steps[2].done(getPackageManager().canRequestPackageInstalls());
         why.setVisibility(on ? View.GONE : View.VISIBLE);
         restricted.setVisibility(on || Build.VERSION.SDK_INT < 33 ? View.GONE : View.VISIBLE);
     }
@@ -168,14 +232,7 @@ public class MainActivity extends Activity {
             row.setPadding(dp(16), dp(8), dp(12), dp(8));
             row.setMinimumHeight(dp(64));
             row.addView(text(getString(title), 16, R.color.text), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            button = new Button(MainActivity.this);
-            button.setText(action);
-            button.setAllCaps(false);
-            button.setTextColor(getColor(R.color.on_accent));
-            button.setBackgroundResource(R.drawable.button);
-            button.setStateListAnimator(null);
-            button.setPadding(dp(16), 0, dp(16), 0);
-            button.setOnClickListener(click);
+            button = button(action, click);
             LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
             b.leftMargin = dp(12);
             row.addView(button, b);
@@ -191,6 +248,30 @@ public class MainActivity extends Activity {
             button.setVisibility(yes ? View.GONE : View.VISIBLE);
             mark.setVisibility(yes ? View.VISIBLE : View.GONE);
         }
+    }
+
+    private Button button(int label, View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(getColor(R.color.on_accent));
+        b.setBackgroundResource(R.drawable.button);
+        b.setStateListAnimator(null);
+        b.setPadding(dp(16), 0, dp(16), 0);
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    private Switch toggle(int label, boolean on, CompoundButton.OnCheckedChangeListener change) {
+        Switch s = new Switch(this);
+        s.setText(label);
+        s.setTextSize(16);
+        s.setTextColor(getColor(R.color.text));
+        s.setChecked(on);
+        s.setMinHeight(dp(56));
+        s.setPadding(dp(4), 0, dp(4), 0);
+        s.setOnCheckedChangeListener(change);
+        return s;
     }
 
     private TextView text(CharSequence s, float size, int color) {

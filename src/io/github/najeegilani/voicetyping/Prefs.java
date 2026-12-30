@@ -14,6 +14,9 @@ final class Prefs {
     boolean bubble() { return p.getBoolean("bubble", true); }
     void bubble(boolean on) { p.edit().putBoolean("bubble", on).apply(); }
 
+    boolean autoUpdate() { return p.getBoolean("auto_update", true); }
+    void autoUpdate(boolean on) { p.edit().putBoolean("auto_update", on).apply(); }
+
     /** Where the bubble was dragged: from the left (0) to the right (1) edge, and its height over the keyboard in dp. */
     float x() { return p.getFloat("x", 1); }
     float gap() { return p.getFloat("gap", 84); } // clears the message box and send button of a chat

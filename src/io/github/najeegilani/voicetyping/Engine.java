@@ -90,7 +90,8 @@ final class Engine {
                     Log.w(TAG, "warm", e); // start() tries again and reports it
                 }
                 worker.removeCallbacks(unload);
-                worker.postDelayed(unload, UNLOAD_MS);
+                if (destroyed) unloadModel();
+                else worker.postDelayed(unload, UNLOAD_MS);
             }
         });
     }
