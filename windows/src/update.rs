@@ -9,8 +9,8 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Networking::WinHttp::*;
 
 /// The version of this build; raise it for every release.
-pub const VERSION: u64 = 1;
-pub const VERSION_NAME: &str = "1.0";
+pub const VERSION: u64 = 3;
+pub const VERSION_NAME: &str = "1.2";
 const HOST: &str = "raw.githubusercontent.com";
 const BASE: &str = "/najeegilani/tinyasr-app/download/windows/";
 /// The public half of the release key.
