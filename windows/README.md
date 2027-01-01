@@ -22,9 +22,15 @@ It installs itself for you alone, adds a Start menu entry and starts with Window
 | **Ctrl+Alt+B**, or click the tray icon | show or hide the bubble |
 | **Esc** | cancel what is not written yet |
 | Drag the bubble | move it |
-| Right-click the bubble or the tray icon | language, talk key (Ctrl+Win, Right Ctrl, F9 or none), startup, updates, quit |
+| Right-click the bubble or the tray icon | language, talk key (Ctrl+Win, Right Ctrl, F9 or none), dictionary, startup, updates, quit |
 
 Words are typed into the window that was in front when you started. If you switch windows before they arrive, they are copied instead, for you to paste. While you hold the talk key the words show above the bubble and are typed when you let go. Windows does not let the app type into programs that run as administrator.
+
+## It learns your words
+
+Say a word it gets wrong, then fix it by typing: "grog pot" to "grokbot". The bubble shows **Learned**, with undo, and writes it your way from then on. If every word it heard is an everyday word, it waits for the same fix twice. Right-click the bubble for **My dictionary** (a text file you can edit) or to turn learning off.
+
+To see your fix, the app reads the text box you dictated into, only until you send, click elsewhere or stop editing, and never a password box. Nothing but the learned words is kept, on your computer. Some apps do not let another program read their text; there, add the word to My dictionary yourself.
 
 ## Updates
 

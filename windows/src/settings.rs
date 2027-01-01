@@ -78,6 +78,8 @@ pub struct Settings {
     pub key: TalkKey,
     pub bubble: bool,
     pub auto_update: bool,
+    /// Learn from corrections made by hand.
+    pub learn: bool,
     /// The bubble's place, from the left (0) to the right (1) and from the top to the bottom of the screen it is on.
     pub at: (f32, f32),
     /// A point on that screen.
@@ -93,6 +95,7 @@ impl Settings {
             key: TalkKey::ALL.into_iter().find(|k| Some(k.id()) == v["talk_key"].as_str()).unwrap_or(TalkKey::CtrlWin),
             bubble: v["bubble"].as_bool().unwrap_or(true),
             auto_update: v["auto_update"].as_bool().unwrap_or(true),
+            learn: v["learn"].as_bool().unwrap_or(true),
             at: (number("x", 0.98) as f32, number("y", 0.86) as f32),
             screen: (number("screen_x", 0.0) as i32, number("screen_y", 0.0) as i32),
             file,
@@ -101,7 +104,7 @@ impl Settings {
 
     pub fn save(&self) {
         let v = serde_json::json!({
-            "lang": self.lang.id(), "talk_key": self.key.id(), "bubble": self.bubble, "auto_update": self.auto_update,
+            "lang": self.lang.id(), "talk_key": self.key.id(), "bubble": self.bubble, "auto_update": self.auto_update, "learn": self.learn,
             "x": self.at.0, "y": self.at.1, "screen_x": self.screen.0, "screen_y": self.screen.1,
         });
         if let Err(e) = std::fs::write(&self.file, v.to_string()) {

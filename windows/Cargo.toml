@@ -1,6 +1,6 @@
 [package]
 name = "voice-typing"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 license = "Apache-2.0"
 
@@ -19,6 +19,8 @@ ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 sha2 = "0.10"
 flate2 = "1"
 serde_json = "1"
+# for reading the field back (UI Automation)
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Accessibility"] }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_Media_Audio", "Win32_Networking_WinHttp",
   "Win32_Security", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Memory",
