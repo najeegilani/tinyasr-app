@@ -16,6 +16,7 @@ public class BubbleService extends AccessibilityService implements SharedPrefere
     private Engine engine;
     private Target target;
     private Bubble bubble;
+    private Learner learner;
     private final Runnable check = new Runnable() {
         @Override public void run() { check(); }
     };
@@ -26,7 +27,8 @@ public class BubbleService extends AccessibilityService implements SharedPrefere
         prefs = new Prefs(this);
         engine = new Engine(this);
         target = new Target(this);
-        bubble = new Bubble(this, prefs, engine, target);
+        learner = new Learner(this, prefs, target);
+        bubble = new Bubble(this, prefs, engine, target, learner);
         prefs.listen(this);
         Updater.schedule(this);
         check();
@@ -44,7 +46,14 @@ public class BubbleService extends AccessibilityService implements SharedPrefere
         super.onDestroy();
     }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent e) { soon(); }
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        int type = e.getEventType();
+        if (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            if (learner != null) learner.changed();
+        } else {
+            soon();
+        }
+    }
 
     @Override public void onInterrupt() {}
 
@@ -74,6 +83,7 @@ public class BubbleService extends AccessibilityService implements SharedPrefere
         int top = prefs.bubble() ? keyboardTop() : -1;
         if (top >= 0 && !target.password()) bubble.show(top);
         else bubble.hide();
+        if (top < 0) learner.finish();
         boolean was = Updater.bubbleOpen;
         Updater.bubbleOpen = top >= 0;
         if (was && top < 0) Updater.closed(this);

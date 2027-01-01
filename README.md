@@ -25,9 +25,13 @@ Needs Android 8.0 or newer on a 64-bit ARM phone, and about 150 MB of free stora
 
 Words that are not final yet show above the bubble; each finished sentence is written into the text field. The bubble stays away from password fields.
 
+## Your own words
+
+When the app gets a word wrong, just fix it by typing. Dictate "grog pot", change it to "grokbot", and send the message or close the keyboard: the app says **Learned** (tap to undo) and writes "grokbot" from then on. If the heard words are all everyday ones, it waits for the same correction a second time. Open Voice Typing to see, add or remove entries under **My dictionary**, or to switch learning off.
+
 ## Why it needs Accessibility
 
-Only an accessibility service can show a bubble over any app when a keyboard opens and type into that app. Voice Typing uses it to see whether a keyboard is open, which app the focused text field belongs to, whether it is a password field, and the text around the cursor. It stores and sends none of this.
+Only an accessibility service can show a bubble over any app when a keyboard opens and type into that app. Voice Typing uses it to see whether a keyboard is open, which app the focused text field belongs to, whether it is a password field, and the text around the cursor. After you dictate, it reads that field again to see what you corrected. It saves only the corrected words, on the phone, and sends none of this.
 
 ## Updates
 

@@ -550,6 +550,79 @@ public class BubbleTest {
         System.out.println("live version " + Updater.version + ", sessions " + sessions() + ", bytes " + new File(RuntimeEnvironment.getApplication().getCacheDir(), "VoiceTyping.apk").length());
     }
 
+    /** The user types: the field changes and says so. */
+    void type(String text) throws Exception {
+        field.text.replace(0, field.text.length(), text);
+        Selection.setSelection(field.text, text.length());
+        service.onAccessibilityEvent(AccessibilityEvent.obtain(AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED));
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(80));
+    }
+
+    String dictate() throws Exception {
+        press(); hold();
+        forMs(6000);
+        release();
+        run(20000, this::idle);
+        forMs(500);
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400));
+        return field.toString();
+    }
+
+    @Test public void learnsFromCorrections() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        keyboard(KEYBOARD);
+        String heard = dictate();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)gro\\S*( (bot|pot|but|bought))?").matcher(heard);
+        assertTrue(heard, m.find());
+        String wrong = m.group().replaceAll("\\p{Punct}+$", "");
+        System.out.println("dictated: " + heard);
+        type(heard.replace(wrong, "Groqbot"));
+        type(""); // sent
+        String saved = new Prefs(service).words();
+        System.out.println("saved: " + saved);
+        assertEquals(wrong + "\tGroqbot\t1\n", saved);
+        assertTrue(caption(), caption().contains("Learned: " + wrong + " → Groqbot"));
+        shot("learned");
+
+        String again = dictate();
+        System.out.println("again: " + again);
+        assertTrue(again, again.contains("Groqbot") && !again.contains(wrong));
+        // tapping the note takes the word back
+        type(again.replace("report", "reports"));
+        keyboard(-1);
+        assertEquals("a second correction", 2, new Prefs(service).words().split("\n").length);
+        new Prefs(service).words("");
+    }
+
+    @Test public void undoTakesBack() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        keyboard(KEYBOARD);
+        String heard = dictate();
+        System.out.println("dictated: " + heard);
+        type(heard.replace("report", "rapport"));
+        System.out.println("field now: " + field);
+        type("");
+        System.out.println("saved: " + new Prefs(service).words() + " caption: " + caption());
+        ((View) of("caption")).performClick();
+        assertEquals("", new Prefs(service).words());
+        assertEquals("Forgotten.", caption());
+    }
+
+    @Test public void learningSwitchedOff() throws Exception {
+        start("com.whatsapp", TEXT, "");
+        new Prefs(service).learn(false);
+        keyboard(KEYBOARD);
+        String heard = dictate();
+        type(heard.replace("report", "rapport"));
+        keyboard(-1);
+        assertEquals("", new Prefs(service).words());
+    }
+
+    @Test public void wordsScreen() throws Exception {
+        new Prefs(RuntimeEnvironment.getApplication()).words("grog pot\tGrokbot\t1\nthere\ttheir\t0\n");
+        setup("words");
+    }
+
     @Test public void setupScreen() throws Exception { setup("setup"); }
     @Test @Config(sdk = 34, qualifiers = "w411dp-h891dp-night-xxhdpi") public void night() throws Exception {
         setup("setup_night");

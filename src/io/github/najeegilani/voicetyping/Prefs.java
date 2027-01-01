@@ -26,6 +26,13 @@ final class Prefs {
     void listen(SharedPreferences.OnSharedPreferenceChangeListener l) { p.registerOnSharedPreferenceChangeListener(l); }
     void unlisten(SharedPreferences.OnSharedPreferenceChangeListener l) { p.unregisterOnSharedPreferenceChangeListener(l); }
 
+    boolean learn() { return p.getBoolean("learn", true); }
+    void learn(boolean on) { p.edit().putBoolean("learn", on).apply(); }
+
+    /** The user's words, as {@link Dictionary#save} writes them. */
+    String words() { return p.getString("words", ""); }
+    void words(String saved) { p.edit().putString("words", saved).apply(); }
+
     /** Set once recognition was seen to run close to real time on this phone. */
     boolean lowCpu() { return p.getBoolean("low_cpu", false); }
     void lowCpu(boolean on) { p.edit().putBoolean("low_cpu", on).apply(); }

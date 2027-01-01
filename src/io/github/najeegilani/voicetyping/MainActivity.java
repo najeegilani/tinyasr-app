@@ -3,7 +3,10 @@ package io.github.najeegilani.voicetyping;
 import android.Manifest;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -22,6 +25,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.util.List;
 
 /** Setup in three steps, a field to try it in, the settings, and the state of updates. */
 public class MainActivity extends Activity {
@@ -29,7 +33,7 @@ public class MainActivity extends Activity {
     private Engine engine;
     private TextView status, why, update;
     private Button updateNow;
-    private LinearLayout restricted;
+    private LinearLayout restricted, dictionary;
     private boolean asked;
 
     @Override protected void onCreate(Bundle saved) {
@@ -100,6 +104,25 @@ public class MainActivity extends Activity {
                 Updater.schedule(MainActivity.this);
             }
         }), wide());
+        TextView title = text(getString(R.string.dictionary), 20, R.color.text);
+        title.setPadding(dp(4), dp(16), dp(4), dp(4));
+        page.addView(title);
+        TextView explain = text(getString(R.string.dictionary_intro), 14, R.color.text_dim);
+        explain.setPadding(dp(4), 0, dp(4), 0);
+        page.addView(explain);
+        page.addView(toggle(R.string.learn, prefs.learn(), new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean on) { prefs.learn(on); }
+        }), wide());
+        dictionary = new LinearLayout(this);
+        dictionary.setOrientation(LinearLayout.VERTICAL);
+        page.addView(dictionary, wide());
+        Button add = button(R.string.add_word, new View.OnClickListener() {
+            @Override public void onClick(View v) { addWord(); }
+        });
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+        a.bottomMargin = dp(20);
+        page.addView(add, a);
+
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4), dp(4), 0, dp(12));
@@ -151,7 +174,11 @@ public class MainActivity extends Activity {
             @Override public void run() { showUpdate(); }
         };
         refresh();
+        showWords();
         showUpdate();
+        // the bubble learns while this screen is open, from the field to try it in
+        words = new Prefs(this);
+        words.listen(changed);
         Updater.schedule(this);
         if (new Prefs(this).autoUpdate()) Updater.run(this, false, null);
     }
@@ -159,8 +186,76 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         Updater.screenOpen = false;
         Updater.observer = null;
+        words.unlisten(changed);
         Updater.closed(this);
         super.onPause();
+    }
+
+    private Prefs words;
+    private final SharedPreferences.OnSharedPreferenceChangeListener changed = new SharedPreferences.OnSharedPreferenceChangeListener() {
+        @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+            if ("words".equals(key)) showWords();
+        }
+    };
+
+    private Dictionary savedWords() {
+        Dictionary d = new Dictionary();
+        d.load(new Prefs(this).words());
+        return d;
+    }
+
+    private void showWords() {
+        dictionary.removeAllViews();
+        List<Dictionary.Entry> all = savedWords().entries();
+        for (int i = all.size() - 1; i >= 0; i--) { // the newest first
+            final Dictionary.Entry e = all.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackgroundResource(R.drawable.card);
+            row.setPadding(dp(16), dp(6), dp(4), dp(6));
+            String line = "\u2068" + e.heard + "\u2069 → \u2068" + e.written + "\u2069"; // each side keeps its own direction
+            if (!e.active) line += "\n" + getString(R.string.waiting);
+            row.addView(text(line, 16, e.active ? R.color.text : R.color.text_dim),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            TextView remove = text("✕", 18, R.color.text_dim);
+            remove.setGravity(Gravity.CENTER);
+            remove.setContentDescription(getString(R.string.remove, e.heard));
+            remove.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    Dictionary d = savedWords();
+                    d.remove(e.heard);
+                    new Prefs(MainActivity.this).words(d.save());
+                    showWords();
+                }
+            });
+            row.addView(remove, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            LinearLayout.LayoutParams p = wide();
+            p.bottomMargin = dp(8);
+            dictionary.addView(row, p);
+        }
+    }
+
+    private void addWord() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        final EditText heard = new EditText(this), wanted = new EditText(this);
+        heard.setHint(R.string.heard);
+        wanted.setHint(R.string.wanted);
+        for (EditText f : new EditText[] {heard, wanted}) {
+            f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            form.addView(f, wide());
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.add_word).setView(form)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.add, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        Dictionary words = savedWords();
+                        words.add(heard.getText().toString(), wanted.getText().toString());
+                        new Prefs(MainActivity.this).words(words.save());
+                        showWords();
+                    }
+                }).show();
     }
 
     private void showUpdate() {

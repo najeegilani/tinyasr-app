@@ -57,6 +57,25 @@ class Target {
         }
     }
 
+    /** What the focused field says around the cursor, or null if there is no field or it is a password. */
+    String read() {
+        if (password()) return null;
+        if (Build.VERSION.SDK_INT >= 33) {
+            String s = surrounding();
+            if (s != null) return s;
+        }
+        AccessibilityNodeInfo n = focused();
+        if (n == null || !n.isEditable()) return null;
+        return n.isShowingHintText() || n.getText() == null ? "" : n.getText().toString();
+    }
+
+    @TargetApi(33) private String surrounding() {
+        InputMethod m = service.getInputMethod();
+        InputMethod.AccessibilityInputConnection c = m == null || !m.getCurrentInputStarted() ? null : m.getCurrentInputConnection();
+        SurroundingText s = c == null ? null : c.getSurroundingText(5000, 5000, 0);
+        return s == null ? null : s.getText().toString();
+    }
+
     // ---- Android 13 and later ----
 
     @TargetApi(33) private EditorInfo editor() {

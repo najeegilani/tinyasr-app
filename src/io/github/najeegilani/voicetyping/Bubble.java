@@ -23,6 +23,7 @@ import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * The bubble: a language chip and a microphone, and a caption over them with the words not written yet.
@@ -37,6 +38,7 @@ final class Bubble implements View.OnTouchListener {
     private final Prefs prefs;
     private final Engine engine;
     private final Target target;
+    private final Learner learner;
     private final WindowManager windows;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -60,14 +62,20 @@ final class Bubble implements View.OnTouchListener {
         @Override public void run() { if (down && !dragging && !stopOnUp) holding = true; }
     };
     private final Runnable clearNote = new Runnable() {
-        @Override public void run() { if (recording == null && finishing == null) caption(null); }
+        @Override public void run() { if (recording == null && finishing == null) {
+            caption(null);
+        } }
     };
 
-    Bubble(AccessibilityService service, Prefs prefs, Engine engine, Target target) {
+    Bubble(AccessibilityService service, Prefs prefs, Engine engine, Target target, Learner learner) {
         this.service = service;
         this.prefs = prefs;
         this.engine = engine;
         this.target = target;
+        this.learner = learner;
+        learner.told = new Learner.Told() {
+            @Override public void learned(Dictionary.Entry e) { tellLearned(e); }
+        };
         windows = service.getSystemService(WindowManager.class);
         build();
     }
@@ -196,6 +204,7 @@ final class Bubble implements View.OnTouchListener {
 
     private void caption(String text) {
         main.removeCallbacks(clearNote);
+        touchable(null);
         if (text == null || !shown) {
             if (captionShown) windows.removeView(caption);
             captionShown = false;
@@ -205,6 +214,34 @@ final class Bubble implements View.OnTouchListener {
         if (!captionShown) windows.addView(caption, captionAt);
         captionShown = true;
         placeCaption();
+    }
+
+    /** The caption lets touches through, except while it offers to take back a learned word. */
+    private void touchable(View.OnClickListener tap) {
+        caption.setOnClickListener(tap);
+        caption.setClickable(tap != null);
+        int flags = tap == null ? captionAt.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                : captionAt.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        if (flags == captionAt.flags) return;
+        captionAt.flags = flags;
+        if (captionShown) windows.updateViewLayout(caption, captionAt);
+    }
+
+    private void tellLearned(final Dictionary.Entry e) {
+        String said = service.getString(R.string.learned, e.heard, e.written);
+        // with the bubble away, or busy with a dictation, a short message says it instead
+        if (!shown || recording != null || finishing != null) {
+            Toast.makeText(service, said, Toast.LENGTH_LONG).show();
+            return;
+        }
+        caption(said + "\n" + service.getString(R.string.undo));
+        touchable(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                learner.forget(e);
+                note(R.string.forgotten);
+            }
+        });
+        main.postDelayed(clearNote, NOTE_MS + 2000);
     }
 
     private void note(int text) {
@@ -328,6 +365,7 @@ final class Bubble implements View.OnTouchListener {
 
     private void begin() {
         mic.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        learner.look();
         Dictation d = new Dictation(prefs.lang(), target.app());
         recording = d;
         requestFocus();
@@ -361,6 +399,7 @@ final class Bubble implements View.OnTouchListener {
         /** The words not final yet. */
         String open = "";
         private boolean lost;
+        private final Dictionary.Stream words = learner.stream();
 
         Dictation(Lang lang, String app) {
             this.lang = lang;
@@ -370,13 +409,20 @@ final class Bubble implements View.OnTouchListener {
         @Override public void onLevel(float level) { if (this == recording) mic.level(level); }
 
         @Override public void onText(String committed, String partial) {
-            if (!committed.isEmpty()) {
-                String now = target.app();
-                boolean same = app == null || now == null || app.equals(now);
-                lost |= !same || !target.write(committed);
-            }
+            if (!committed.isEmpty()) write(words.feed(committed));
             if (partial != null) open = partial;
             if (this == recording || this == finishing && recording == null) render();
+        }
+
+        private void write(String text) {
+            if (text.isEmpty()) return;
+            String now = target.app();
+            if (app != null && now != null && !app.equals(now)) {
+                lost = true;
+                return;
+            }
+            learner.writing(text);
+            lost |= !target.write(text);
         }
 
         @Override public void onProcessing() {
@@ -394,6 +440,7 @@ final class Bubble implements View.OnTouchListener {
                 releaseFocus();
             }
             if (this == finishing) finishing = null;
+            write(words.rest());
             render();
             if (recording != null) return;
             if (error != null) {
