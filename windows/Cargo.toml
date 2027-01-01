@@ -1,0 +1,34 @@
+[package]
+name = "voice-typing"
+version = "1.0.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[[bin]]
+name = "VoiceTyping"
+path = "src/main.rs"
+
+[features]
+# development only: read the "microphone" from the WAV file named by VOICETYPING_WAV
+testmic = []
+
+[dependencies]
+# the same commit the Android app is built from
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84" }
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+sha2 = "0.10"
+flate2 = "1"
+serde_json = "1"
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_Media_Audio", "Win32_Networking_WinHttp",
+  "Win32_Security", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Memory",
+  "Win32_System_Ole", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

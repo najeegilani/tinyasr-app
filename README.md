@@ -4,6 +4,8 @@ Talk instead of typing, in any Android app. Keep your usual keyboard: when it op
 
 <p><img src="docs/hold.png" width="380" alt="The bubble over the edge of a keyboard, listening in English"> <img src="docs/hands-free-urdu.png" width="380" alt="The bubble listening hands-free in Urdu"></p>
 
+**On a Windows computer?** There is a [Windows version](windows/README.md).
+
 ## Install
 
 Needs Android 8.0 or newer on a 64-bit ARM phone, and about 150 MB of free storage.
