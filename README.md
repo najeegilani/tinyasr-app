@@ -10,7 +10,7 @@ Talk instead of typing, in any Android app. Keep your usual keyboard: when it op
 
 Needs Android 8.0 or newer on a 64-bit ARM phone, and about 150 MB of free storage.
 
-1. On the phone, download [VoiceTyping.apk](https://github.com/najeegilani/tinyasr-app/raw/download/VoiceTyping.apk) (68 MB, version 2.2).
+1. On the phone, download [VoiceTyping.apk](https://github.com/najeegilani/tinyasr-app/raw/download/VoiceTyping.apk) (68 MB, version 2.3).
 2. Open the file. Android asks once to allow installs from your browser or file manager; allow it. If Play Protect warns that it does not know the app, choose to install anyway.
 3. Open **Voice Typing** and follow its three steps: allow the microphone, turn on Voice Typing in Accessibility, and let it install its own updates.
 
