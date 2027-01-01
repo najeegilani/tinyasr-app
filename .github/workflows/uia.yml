@@ -1,0 +1,11 @@
+name: uia test
+on: { push: { branches: [claude/uia-test] } }
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./run.ps1
+        shell: pwsh
