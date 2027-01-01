@@ -47,24 +47,28 @@ impl Lang {
     }
 }
 
+/// Stands for Ctrl and Win together, which is no single key.
+pub const CHORD: u32 = 0x100;
+
 /// The key that works like the microphone: hold to talk, or tap for hands-free.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TalkKey {
+    CtrlWin,
     RightCtrl,
     F9,
     Off,
 }
 
 impl TalkKey {
-    pub const ALL: [TalkKey; 3] = [TalkKey::RightCtrl, TalkKey::F9, TalkKey::Off];
+    pub const ALL: [TalkKey; 4] = [TalkKey::CtrlWin, TalkKey::RightCtrl, TalkKey::F9, TalkKey::Off];
     pub fn id(self) -> &'static str {
-        ["rctrl", "f9", "off"][self as usize]
+        ["ctrlwin", "rctrl", "f9", "off"][self as usize]
     }
     pub fn name(self) -> &'static str {
-        ["Right Ctrl", "F9", "None"][self as usize]
+        ["Ctrl+Win", "Right Ctrl", "F9", "None"][self as usize]
     }
     pub fn vk(self) -> u32 {
-        [0xA3, 0x78, 0][self as usize]
+        [CHORD, 0xA3, 0x78, 0][self as usize]
     }
 }
 
@@ -86,7 +90,7 @@ impl Settings {
         let number = |k: &str, d: f64| v[k].as_f64().unwrap_or(d);
         Settings {
             lang: Lang::of(v["lang"].as_str().unwrap_or("en")),
-            key: TalkKey::ALL.into_iter().find(|k| Some(k.id()) == v["key"].as_str()).unwrap_or(TalkKey::RightCtrl),
+            key: TalkKey::ALL.into_iter().find(|k| Some(k.id()) == v["talk_key"].as_str()).unwrap_or(TalkKey::CtrlWin),
             bubble: v["bubble"].as_bool().unwrap_or(true),
             auto_update: v["auto_update"].as_bool().unwrap_or(true),
             at: (number("x", 0.98) as f32, number("y", 0.86) as f32),
@@ -97,7 +101,7 @@ impl Settings {
 
     pub fn save(&self) {
         let v = serde_json::json!({
-            "lang": self.lang.id(), "key": self.key.id(), "bubble": self.bubble, "auto_update": self.auto_update,
+            "lang": self.lang.id(), "talk_key": self.key.id(), "bubble": self.bubble, "auto_update": self.auto_update,
             "x": self.at.0, "y": self.at.1, "screen_x": self.screen.0, "screen_y": self.screen.1,
         });
         if let Err(e) = std::fs::write(&self.file, v.to_string()) {

@@ -15,16 +15,16 @@ It installs itself for you alone, adds a Start menu entry and starts with Window
 
 | Do this | To |
 |---|---|
-| Hold **Right Ctrl**, or hold the microphone | talk, and let go to finish |
-| Tap **Right Ctrl**, or click the microphone | talk hands-free, and tap again to finish |
+| Hold **Ctrl+Win**, or hold the microphone | talk, and let go to finish |
+| Press **Ctrl+Win** once, or click the microphone | talk hands-free, and press again to finish |
 | **Ctrl+Alt+Space** | start or stop hands-free |
 | **Ctrl+Alt+L**, or click the language on the bubble | switch English, Urdu, Roman |
 | **Ctrl+Alt+B**, or click the tray icon | show or hide the bubble |
 | **Esc** | cancel what is not written yet |
 | Drag the bubble | move it |
-| Right-click the bubble or the tray icon | language, talk key (Right Ctrl, F9 or none), startup, updates, quit |
+| Right-click the bubble or the tray icon | language, talk key (Ctrl+Win, Right Ctrl, F9 or none), startup, updates, quit |
 
-Words are typed into the window that was in front when you started. If you switch windows before they arrive, they are copied instead, for you to paste. While you hold Right Ctrl the words show above the bubble and are typed when you let go. Windows does not let the app type into programs that run as administrator.
+Words are typed into the window that was in front when you started. If you switch windows before they arrive, they are copied instead, for you to paste. While you hold the talk key the words show above the bubble and are typed when you let go. Windows does not let the app type into programs that run as administrator.
 
 ## Updates
 

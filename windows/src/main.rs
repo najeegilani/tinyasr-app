@@ -1,4 +1,4 @@
-//! Voice Typing for Windows: a small bubble over every app (and a key, Right Ctrl) to talk instead of typing.
+//! Voice Typing for Windows: a small bubble over every app (and the keys Ctrl+Win) to talk instead of typing.
 //! Hold to talk and let go to finish, or tap, talk hands-free, and tap again. Speech is recognized on the computer by
 //! tinyasr. The same behaviour as the Android app in ../src.
 
@@ -15,7 +15,7 @@ mod update;
 
 use draw::{Canvas, Font};
 use engine::{Control, Engine, Error, Report};
-use settings::{Lang, Settings, TalkKey};
+use settings::{CHORD, Lang, Settings, TalkKey};
 use std::cell::RefCell;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -50,6 +50,8 @@ const TIMER_TOP: usize = 4;
 /// Ctrl+Alt shortcuts: hands-free on or off, next language, show or hide the bubble.
 const SHORTCUTS: [(i32, u16); 3] = [(1, VK_SPACE), (2, b'L' as u16), (3, b'B' as u16)];
 
+/// Raise when the model files in the exe change, so that they are unpacked again.
+const MODELS_VERSION: u32 = 1;
 const CLASS: &str = "VoiceTypingMain";
 const MUTEX: &str = "VoiceTypingRunning";
 
@@ -603,7 +605,10 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
             if k.flags & LLKHF_INJECTED == 0 {
                 let down = wparam as u32 == WM_KEYDOWN || wparam as u32 == WM_SYSKEYDOWN;
                 let talk = TALK_VK.load(Ordering::SeqCst) as u32;
-                if k.vkCode == talk {
+                let chord_key = [VK_LCONTROL, VK_RCONTROL, VK_CONTROL, VK_LWIN, VK_RWIN].iter().any(|&v| u32::from(v) == k.vkCode);
+                if talk == CHORD && chord_key {
+                    chord(k.vkCode as u16, down);
+                } else if k.vkCode == talk {
                     let was = TALK_DOWN.swap(isize::from(down), Ordering::SeqCst) != 0;
                     let modified = [VK_LCONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|&v| GetAsyncKeyState(i32::from(v)) < 0);
                     // with another modifier already down it is a shortcut
@@ -629,6 +634,34 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
         }
         CallNextHookEx(null_mut(), code, wparam, lparam)
     }
+}
+
+/// A Ctrl or Win key went down or up while Ctrl+Win is the talk key. Talking starts when both are down and the key
+/// counts as let go when neither is, so that nothing is typed while one of them would still make it a shortcut.
+unsafe fn chord(key: u16, down: bool) {
+    unsafe {
+        // the hook runs before Windows notes this key, so it is left out of the question
+        let held = |keys: [u16; 2]| keys.iter().any(|&v| v != key && GetAsyncKeyState(i32::from(v)) < 0);
+        let (ctrl, win) = (held([VK_LCONTROL, VK_RCONTROL]), held([VK_LWIN, VK_RWIN]));
+        let is_win = key == VK_LWIN || key == VK_RWIN;
+        if down {
+            let other = if is_win { ctrl } else { win };
+            let modified = [VK_SHIFT, VK_MENU].iter().any(|&v| GetAsyncKeyState(i32::from(v)) < 0);
+            if other && !modified && TALK_DOWN.swap(1, Ordering::SeqCst) == 0 {
+                mask_start_menu();
+                post(WM_KEY, 1, 0);
+            }
+        } else if !ctrl && !win && TALK_DOWN.swap(0, Ordering::SeqCst) != 0 {
+            post(WM_KEY, 0, 0);
+        }
+    }
+}
+
+/// A key that means nothing, pressed while Win is held, keeps the Start menu from opening when it is let go.
+unsafe fn mask_start_menu() {
+    let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0xE8, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+    let keys = [key(0), key(KEYEVENTF_KEYUP)];
+    unsafe { SendInput(2, keys.as_ptr(), size_of::<INPUT>() as i32) };
 }
 
 unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -726,7 +759,8 @@ unsafe extern "system" fn main_proc(window: HWND, message: u32, wparam: WPARAM, 
                 with(|a| {
                     a.settings.bubble = true;
                     a.place();
-                    a.say("Voice Typing is running. Hold Right Ctrl or the microphone, and talk.");
+                    let key = if a.settings.key == TalkKey::Off { "the microphone".to_string() } else { format!("{} or the microphone", a.settings.key.name()) };
+                    a.say(&format!("Voice Typing is running. Hold {key}, and talk."));
                 });
             }
             WM_UPDATE => {
@@ -847,7 +881,7 @@ fn menu() {
         id as usize
     };
     match chosen {
-        1..=3 | 10..=12 | 20..=22 => {
+        1..=3 | 10..=12 | 20..=23 => {
             with(|a| {
                 match chosen {
                     1 => a.settings.bubble = !a.settings.bubble,
@@ -943,7 +977,7 @@ fn transcribe(lang: &str, file: &str) {
     let (done, wait) = std::sync::mpsc::channel();
     let text = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let words = text.clone();
-    let engine = Engine::new(install::home().join(format!("models-{}", update::VERSION)), Arc::new(move |_, r| match r {
+    let engine = Engine::new(install::home().join(format!("models-{MODELS_VERSION}")), Arc::new(move |_, r| match r {
         Report::Text { committed, .. } if !committed.is_empty() => words.lock().unwrap().push(committed),
         Report::Done(e) => done.send(e).unwrap(),
         _ => {}
@@ -1027,7 +1061,7 @@ fn run(arg: &str) {
     let caption = create_window("VoiceTypingCaption", Some(DefWindowProcW), layered | WS_EX_TRANSPARENT);
 
     // models of an earlier version go
-    let models = format!("models-{}", update::VERSION);
+    let models = format!("models-{MODELS_VERSION}");
     for e in std::fs::read_dir(&home).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         if name.starts_with("models-") && name != models {
@@ -1069,8 +1103,11 @@ fn run(arg: &str) {
 
     tray(main, NIM_ADD, None);
     if arg == "--welcome" {
-        let key = with(|a| a.settings.key.name()).unwrap_or("Right Ctrl");
-        tray(main, NIM_MODIFY, Some(&format!("Ready. Click where you want to write, then hold {key} or the microphone and talk.")));
+        let key = match with(|a| a.settings.key) {
+            Some(TalkKey::Off) | None => "the microphone".to_string(),
+            Some(k) => format!("{} or the microphone", k.name()),
+        };
+        tray(main, NIM_MODIFY, Some(&format!("Ready. Click where you want to write, then hold {key} and talk.")));
     }
     unsafe {
         let module = GetModuleHandleW(null());
